@@ -1096,6 +1096,9 @@
   },
   "DemoGUI": {
     "Main.java": "import javax.swing.*;\nimport java.awt.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        JFrame frame = new JFrame(\"AP CSA Click Counter\");\n        frame.setLayout(new FlowLayout());\n\n        JLabel prompt = new JLabel(\"Enter your name:\");\n        JTextField nameField = new JTextField(14);\n        JButton greetBtn = new JButton(\"Greet & Count\");\n        JLabel resultLabel = new JLabel(\"Clicks: 0\");\n\n        int[] clicks = {0};\n\n        greetBtn.addActionListener(e -> {\n            clicks[0]++;\n            String name = nameField.getText().trim();\n            if (name.length() == 0) {\n                name = \"Student\";\n            }\n            resultLabel.setText(\"Hello, \" + name + \"! Clicks: \" + clicks[0]);\n            System.out.println(\"Button clicked by \" + name + \" (\" + clicks[0] + \")\");\n        });\n\n        frame.add(prompt);\n        frame.add(nameField);\n        frame.add(greetBtn);\n        frame.add(resultLabel);\n        frame.setVisible(true);\n    }\n}"
+  },
+  "DemoAPI": {
+    "Main.java": "import java.net.URL;\nimport java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        try {\n            // Option 1: Using WebAPI + JSONObject (great for AP CSA data projects)\n            String apiUrl = \"https://api.open-meteo.com/v1/forecast?latitude=37.61&longitude=-93.41&current_weather=true\";\n            String jsonText = WebAPI.get(apiUrl);\n            \n            JSONObject root = new JSONObject(jsonText);\n            JSONObject weather = root.getJSONObject(\"current_weather\");\n            double tempC = weather.getDouble(\"temperature\");\n            double wind = weather.getDouble(\"windspeed\");\n            \n            System.out.println(\"=== Live Weather (Open-Meteo API) ===\");\n            System.out.println(\"Temperature: \" + tempC + \" C\");\n            System.out.println(\"Wind Speed:  \" + wind + \" km/h\");\n\n            // Option 2: Standard Java URL + Scanner\n            System.out.println(\"\\n=== Reading Stream via URL + Scanner ===\");\n            URL url = new URL(\"https://official-joke-api.appspot.com/random_joke\");\n            Scanner sc = new Scanner(url.openStream());\n            String rawJoke = \"\";\n            while (sc.hasNextLine()) {\n                rawJoke += sc.nextLine();\n            }\n            sc.close();\n            \n            JSONObject joke = new JSONObject(rawJoke);\n            System.out.println(joke.getString(\"setup\"));\n            System.out.println(\"-> \" + joke.getString(\"punchline\"));\n        } catch (Exception e) {\n            System.out.println(\"API Error: \" + e.getMessage());\n        }\n    }\n}"
   }
 }
 </script>
@@ -1178,7 +1181,8 @@
       "Picture", "Pixel", "getWidth", "getHeight", "getPixel", "getPixels2D", "setRed", "setGreen", "setBlue", "setColor", "save",
       "BufferedImage", "ImageIO", "read", "write", "getRGB", "setRGB",
       "JFrame", "JPanel", "JLabel", "JButton", "JTextField", "JTextArea", "JCheckBox", "JOptionPane",
-      "FlowLayout", "GridLayout", "BorderLayout", "setLayout", "setTitle", "setText", "getText", "isSelected", "setSelected", "addActionListener", "setVisible", "showMessageDialog", "showInputDialog"
+      "FlowLayout", "GridLayout", "BorderLayout", "setLayout", "setTitle", "setText", "getText", "isSelected", "setSelected", "addActionListener", "setVisible", "showMessageDialog", "showInputDialog",
+      "URL", "openStream", "WebAPI", "JSONObject", "JSONArray", "getJSONObject", "getJSONArray", "getString", "getInt", "getDouble", "getBoolean", "has", "keySet"
     ];
 
     const isInitiallyLight = document.body.classList.contains("light-mode");
@@ -2191,7 +2195,7 @@
         return 0;
       });
 
-      // Semicolon & brace check per file
+      // Semicolon & brace check per file (mask string literals first so "https://..." isn't treated as a // comment)
       for (const fname of orderedFiles) {
         const lines = currentFiles[fname].split("\n");
         let inBlockComment = false;
@@ -2203,6 +2207,7 @@
             line = line.slice(endIdx + 2);
             inBlockComment = false;
           }
+          line = line.replace(/"(?:\\.|[^"\\])*"/g, '""');
           line = line.replace(/\/\*[\s\S]*?\*\//g, "");
           const startIdx = line.indexOf("/*");
           if (startIdx !== -1) {
@@ -2325,12 +2330,43 @@
         "static $1 = $2;"
       );
 
-      // System.out & telemetry
-      jsExecutable = jsExecutable
-        .replace(/telemetry\.addData\(([^,]+),\s*([^)]+)\);/g, "javaTelemetry($1, $2);")
-        .replace(/System\.out\.println\(\s*\);/g, "await javaLog('');")
-        .replace(/System\.out\.println\((.*?)\);/g, "await javaLog($1);")
-        .replace(/System\.out\.print\((.*?)\);/g, "await javaLogNoNL($1);");
+      // Helper to replace balanced-parenthesis calls like System.out.println(...)
+      function replaceBalancedCall(code, callPattern, replacer) {
+        let out = "";
+        let lastIdx = 0;
+        let match;
+        while ((match = callPattern.exec(code)) !== null) {
+          const startCall = match.index;
+          const openParenIdx = startCall + match[0].length - 1;
+          let depth = 1;
+          let pos = openParenIdx + 1;
+          while (pos < code.length && depth > 0) {
+            if (code[pos] === "(") depth++;
+            else if (code[pos] === ")") depth--;
+            pos++;
+          }
+          if (depth === 0) {
+            const innerArg = code.slice(openParenIdx + 1, pos - 1);
+            let endPos = pos;
+            while (endPos < code.length && /\s/.test(code[endPos])) endPos++;
+            if (code[endPos] === ";") endPos++;
+            out += code.slice(lastIdx, startCall) + replacer(innerArg);
+            lastIdx = endPos;
+            callPattern.lastIndex = endPos;
+          }
+        }
+        out += code.slice(lastIdx);
+        return out;
+      }
+
+      // System.out & telemetry (supports nested parentheses in arguments)
+      jsExecutable = jsExecutable.replace(/telemetry\.addData\(([^,]+),\s*([^)]+)\);/g, "javaTelemetry($1, $2);");
+      jsExecutable = replaceBalancedCall(jsExecutable, /System\.out\.println\s*\(/g, (arg) => {
+        return arg.trim() === "" ? "await javaLog('');" : `await javaLog(${arg});`;
+      });
+      jsExecutable = replaceBalancedCall(jsExecutable, /System\.out\.print\s*\(/g, (arg) => {
+        return `await javaLogNoNL(${arg});`;
+      });
 
       // AP CSA ArrayList & List instantiation
       jsExecutable = jsExecutable
@@ -2399,7 +2435,7 @@
 
       const customClasses = ["String", "Exception", "IOException", "Object", ...classNames].filter(Boolean).join("|");
       if (customClasses) {
-        jsExecutable = jsExecutable.replace(new RegExp(`\\(\\s*(?:${customClasses})\\s*\\)\\s*`, "g"), "");
+        jsExecutable = jsExecutable.replace(new RegExp(`\\(\\s*(?:${customClasses})\\s*\\)\\s*(?=[a-zA-Z0-9_(])`, "g"), "");
       }
 
       // AP CSA Integer Division: when both operands are integer literals or declared int variables
@@ -2429,7 +2465,7 @@
       });
 
       // Methods
-      const knownTypes = ["int", "double", "float", "long", "short", "byte", "boolean", "char", "String", "void", "Exception", "ArrayList", "List", ...classNames].join("|");
+      const knownTypes = ["int", "double", "float", "long", "short", "byte", "boolean", "char", "String", "void", "Exception", "ArrayList", "List", "URL", "JSONObject", "JSONArray", ...classNames].join("|");
       const methodSigRegex = new RegExp(`(?:static\\s+)?(?:${knownTypes})(?:<[^>]+>)?(?:\\[\\])*\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*\\(([^)]*)\\)\\s*\\{`, "g");
 
       jsExecutable = jsExecutable.replace(methodSigRegex, (match, funcName, args) => {
@@ -2459,6 +2495,7 @@
         "Color", "Picture", "Pixel", "BufferedImage", "Graphics", "Graphics2D",
         "JFrame", "JPanel", "JLabel", "JButton", "JTextField", "JTextArea", "JCheckBox", "Component", "Container",
         "FlowLayout", "GridLayout", "BorderLayout", "LayoutManager",
+        "URL", "WebAPI", "JSONObject", "JSONArray",
         ...classNames
       ].join("|");
       const varDeclRegex = new RegExp(`(?<![a-zA-Z0-9_.])\\b(?:${varDeclTypes})(?:<[^>]+>)?(?:\\[\\])*\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*(=|;|,|\\))`, "g");
@@ -2469,12 +2506,21 @@
         return `${varName}${operator}`;
       });
 
-      // Scanner instantiation
+      // Scanner instantiation (supports File, String, and URL.openStream())
       jsExecutable = jsExecutable.replace(/new\s+Scanner\(\s*System\.in\s*\)/g, `new InteractiveScanner()`);
-      jsExecutable = jsExecutable.replace(/new\s+Scanner\(([^)]+)\)/g, (match, target) => {
-        if (target.trim() === "System.in") return match;
-        return `new VirtualScanner(${target})`;
+      jsExecutable = jsExecutable.replace(/new\s+Scanner\(((?:[^()]|\([^()]*\))+)\)/g, (match, target) => {
+        const trimmed = target.trim();
+        if (trimmed === "System.in") return match;
+        const resolvedTarget = trimmed.replace(/\.openStream\s*\(\s*\)/g, ".openStream()");
+        if (/\.openStream\s*\(\s*\)/.test(trimmed)) {
+          return `new VirtualScanner(await ${resolvedTarget})`;
+        }
+        return `new VirtualScanner(${trimmed})`;
       });
+
+      // Await WebAPI and URL.openStream calls
+      jsExecutable = jsExecutable.replace(/\bWebAPI\.(get|post)\(/g, "await WebAPI.$1(");
+      jsExecutable = jsExecutable.replace(/(?<!await\s)\b([a-zA-Z_][a-zA-Z0-9_]*)\.openStream\s*\(\s*\)/g, "await $1.openStream()");
 
       // Await Scanner, StdDraw.pause, and JOptionPane calls
       jsExecutable = jsExecutable
@@ -2558,7 +2604,7 @@
       function wrapJavaMethodCalls(code) {
         const skipPrefixes = [
           "System.out.", "Math.", "Integer.", "Double.", "Boolean.", "Arrays.", "JSON.", "Array.",
-          "StdDraw.", "Color.", "ImageIO.", "JOptionPane."
+          "StdDraw.", "Color.", "ImageIO.", "JOptionPane.", "WebAPI."
         ];
         const skipMethods = [
           "nextInt", "nextDouble", "nextLine", "next", "hasNext", "hasNextInt", "hasNextDouble", "hasNextLine",
@@ -2570,7 +2616,8 @@
           "getRed", "getGreen", "getBlue", "setRed", "setGreen", "setBlue", "setColor", "getColor",
           "getWidth", "getHeight", "getPixel", "getPixels2D", "set", "get", "getRGB", "setRGB", "save", "show",
           "setLayout", "setTitle", "setSize", "setDefaultCloseOperation", "setText", "getText",
-          "isSelected", "setSelected", "addActionListener", "setVisible", "pack", "repaint"
+          "isSelected", "setSelected", "addActionListener", "setVisible", "pack", "repaint",
+          "getJSONObject", "getJSONArray", "getString", "getInt", "getDouble", "getBoolean", "has", "keySet", "length"
         ];
         return code.replace(/(?<!await\s)(?<!new\s)\b([a-zA-Z_][a-zA-Z0-9_]*)\.([a-zA-Z_][a-zA-Z0-9_]*)\s*\(/g, (match, obj, method) => {
           if (obj === "super" || skipPrefixes.some(p => (obj + ".").startsWith(p)) || skipMethods.includes(method)) {
@@ -2631,6 +2678,9 @@
         const { jsExecutable, trackedVars } = transpileJavaToJS(currentFiles, activeFile, hasBreakpoints);
 
         const fsMockHeader = `
+          if (!Error.prototype.getMessage) {
+            Error.prototype.getMessage = function() { return this.message || String(this); };
+          }
           let _loopCounter = 0;
           async function _loopYield() {
             if (window.__javaExecState && window.__javaExecState.stopRequested) {
@@ -2819,6 +2869,187 @@
             close() {}
           }
 
+          class URL {
+            constructor(spec) {
+              this.spec = String(spec);
+            }
+            async openStream() {
+              const text = await WebAPI.get(this.spec);
+              return { _isUrlStream: true, content: text };
+            }
+            toString() {
+              return this.spec;
+            }
+          }
+
+          const WebAPI = {
+            async get(url) {
+              if (window.__javaExecState && window.__javaExecState.stopRequested) {
+                throw new Error("Program stopped by user.");
+              }
+              let resp;
+              try {
+                resp = await fetch(String(url));
+              } catch (err) {
+                throw new Error("IOException: Failed to fetch URL '" + url + "' (" + err.message + ")");
+              }
+              if (!resp.ok) {
+                throw new Error("IOException: HTTP " + resp.status + " " + resp.statusText + " for " + url);
+              }
+              return await resp.text();
+            },
+            async post(url, body = "", contentType = "application/json") {
+              if (window.__javaExecState && window.__javaExecState.stopRequested) {
+                throw new Error("Program stopped by user.");
+              }
+              let resp;
+              try {
+                resp = await fetch(String(url), {
+                  method: "POST",
+                  headers: { "Content-Type": String(contentType) },
+                  body: String(body)
+                });
+              } catch (err) {
+                throw new Error("IOException: Failed to POST to '" + url + "' (" + err.message + ")");
+              }
+              if (!resp.ok) {
+                throw new Error("IOException: HTTP " + resp.status + " " + resp.statusText + " for " + url);
+              }
+              return await resp.text();
+            }
+          };
+
+          class JSONObject {
+            constructor(source = "{}") {
+              if (typeof source === "string") {
+                try {
+                  this._data = JSON.parse(source);
+                } catch (e) {
+                  throw new Error("JSONException: Invalid JSON object string.");
+                }
+              } else if (source && typeof source === "object" && !Array.isArray(source)) {
+                this._data = source;
+              } else {
+                this._data = {};
+              }
+            }
+            _getRaw(key) {
+              if (!Object.prototype.hasOwnProperty.call(this._data, key)) {
+                throw new Error("JSONException: JSONObject['" + key + "'] not found.");
+              }
+              return this._data[key];
+            }
+            has(key) {
+              return Object.prototype.hasOwnProperty.call(this._data, key);
+            }
+            getString(key) {
+              const val = this._getRaw(key);
+              return val === null ? "null" : String(val);
+            }
+            getInt(key) {
+              const val = Number(this._getRaw(key));
+              if (Number.isNaN(val)) throw new Error("JSONException: JSONObject['" + key + "'] is not an int.");
+              return Math.trunc(val);
+            }
+            getDouble(key) {
+              const val = Number(this._getRaw(key));
+              if (Number.isNaN(val)) throw new Error("JSONException: JSONObject['" + key + "'] is not a double.");
+              return val;
+            }
+            getBoolean(key) {
+              const val = this._getRaw(key);
+              if (typeof val === "boolean") return val;
+              if (val === "true") return true;
+              if (val === "false") return false;
+              throw new Error("JSONException: JSONObject['" + key + "'] is not a boolean.");
+            }
+            getJSONObject(key) {
+              const val = this._getRaw(key);
+              if (!val || typeof val !== "object" || Array.isArray(val)) {
+                throw new Error("JSONException: JSONObject['" + key + "'] is not a JSONObject.");
+              }
+              return new JSONObject(val);
+            }
+            getJSONArray(key) {
+              const val = this._getRaw(key);
+              if (!Array.isArray(val)) {
+                throw new Error("JSONException: JSONObject['" + key + "'] is not a JSONArray.");
+              }
+              return new JSONArray(val);
+            }
+            keySet() {
+              const list = new ArrayList();
+              for (const k of Object.keys(this._data)) list.add(k);
+              return list;
+            }
+            length() {
+              return Object.keys(this._data).length;
+            }
+            toString() {
+              return JSON.stringify(this._data);
+            }
+          }
+
+          class JSONArray {
+            constructor(source = "[]") {
+              if (typeof source === "string") {
+                try {
+                  this._items = JSON.parse(source);
+                } catch (e) {
+                  throw new Error("JSONException: Invalid JSON array string.");
+                }
+              } else if (Array.isArray(source)) {
+                this._items = source;
+              } else {
+                this._items = [];
+              }
+            }
+            _checkIdx(index) {
+              const idx = Number(index);
+              if (idx < 0 || idx >= this._items.length) {
+                throw new Error("JSONException: JSONArray[" + idx + "] not found.");
+              }
+              return this._items[idx];
+            }
+            length() {
+              return this._items.length;
+            }
+            getString(index) {
+              const val = this._checkIdx(index);
+              return val === null ? "null" : String(val);
+            }
+            getInt(index) {
+              const val = Number(this._checkIdx(index));
+              if (Number.isNaN(val)) throw new Error("JSONException: JSONArray[" + index + "] is not an int.");
+              return Math.trunc(val);
+            }
+            getDouble(index) {
+              const val = Number(this._checkIdx(index));
+              if (Number.isNaN(val)) throw new Error("JSONException: JSONArray[" + index + "] is not a double.");
+              return val;
+            }
+            getBoolean(index) {
+              return Boolean(this._checkIdx(index));
+            }
+            getJSONObject(index) {
+              const val = this._checkIdx(index);
+              if (!val || typeof val !== "object" || Array.isArray(val)) {
+                throw new Error("JSONException: JSONArray[" + index + "] is not a JSONObject.");
+              }
+              return new JSONObject(val);
+            }
+            getJSONArray(index) {
+              const val = this._checkIdx(index);
+              if (!Array.isArray(val)) {
+                throw new Error("JSONException: JSONArray[" + index + "] is not a JSONArray.");
+              }
+              return new JSONArray(val);
+            }
+            toString() {
+              return JSON.stringify(this._items);
+            }
+          }
+
           class VirtualScanner {
             constructor(source) {
               let content = "";
@@ -2827,6 +3058,8 @@
                   throw new Error("FileNotFoundException: " + source.path + " (No such file in Explorer)");
                 }
                 content = window.virtualFS[source.path];
+              } else if (source && source._isUrlStream) {
+                content = source.content || "";
               } else if (typeof source === "string") {
                 content = source;
               }
