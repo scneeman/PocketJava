@@ -1,20 +1,30 @@
 <!DOCTYPE html>
-<html lang="en"><head>
+<html lang="en">
+<head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>JavaIDE</title>
-  
+  <title>Java IDE — AP CSA Edition</title>
+
   <!-- CodeMirror Editor CSS & JS -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/theme/dracula.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/hint/show-hint.min.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/mode/clike/clike.min.js"></script>
+  <!-- CodeMirror Comment Addon -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/comment/comment.min.js"></script>
-  <!-- Auto Close Brackets Addon -->
+  <!-- CodeMirror Hint Addons -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/hint/show-hint.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/hint/anyword-hint.min.js"></script>
+  <!-- CodeMirror Auto-Close Brackets Addon -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/edit/closebrackets.min.js"></script>
-
-  <!-- CheerpJ WebAssembly Java Runtime -->
-  <script src="https://cjrtnc.leaningtech.com/3.0/cj3loader.js"></script>
+  <!-- CodeMirror Search & Replace Addons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/dialog/dialog.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/dialog/dialog.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/search/searchcursor.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/search/search.min.js"></script>
+  <!-- JSZip for Single-Project Export/Import -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -25,6 +35,8 @@
       display: flex;
       flex-direction: column;
       height: 100vh;
+      width: 100vw;
+      overflow-x: hidden;
       padding: 12px;
       gap: 12px;
     }
@@ -62,6 +74,7 @@
     .toolbar {
       display: flex;
       gap: 10px;
+      align-items: center;
     }
 
     button {
@@ -84,11 +97,28 @@
       background: #bd93f9;
     }
 
+    button.stop-btn {
+      background: #ff5555;
+      color: #ffffff;
+    }
+
+    button.theme-btn {
+      background: #44475a;
+      color: #f8f8f2;
+      border: 1px solid #6272a4;
+      padding: 8px 12px;
+    }
+
+    button.theme-btn:hover {
+      background: #6272a4;
+    }
+
     .main-container {
       display: flex;
       flex: 1;
       gap: 0;
       min-height: 0;
+      min-width: 0;
       user-select: none;
     }
 
@@ -123,29 +153,36 @@
       justify-content: space-between;
       align-items: center;
       background: #44475a;
-      padding: 6px 10px;
+      padding: 5px 8px;
+      gap: 4px;
     }
 
     .explorer-title {
-      font-size: 0.8rem;
+      font-size: 0.72rem;
       font-weight: bold;
       text-transform: uppercase;
-      letter-spacing: 0.5px;
+      letter-spacing: 0.3px;
+      flex-shrink: 0;
     }
 
     .explorer-actions {
       display: flex;
-      gap: 4px;
+      gap: 3px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
     }
 
     .icon-btn {
       background: transparent;
       color: #f8f8f2;
       border: 1px solid #6272a4;
-      padding: 2px 6px;
-      font-size: 0.75rem;
-      border-radius: 4px;
+      padding: 2px 5px;
+      font-size: 0.68rem;
+      font-weight: 600;
+      border-radius: 3px;
       cursor: pointer;
+      white-space: nowrap;
+      line-height: 1.2;
     }
 
     .icon-btn:hover {
@@ -159,6 +196,29 @@
 
     .folder-group {
       margin-bottom: 2px;
+      border-top: 2px solid transparent;
+      border-bottom: 2px solid transparent;
+      transition: opacity 0.15s, border-color 0.1s;
+    }
+
+    .folder-group.dragging {
+      opacity: 0.45;
+    }
+
+    .folder-group.drag-over-top {
+      border-top: 2px solid #50fa7b;
+    }
+
+    .folder-group.drag-over-bottom {
+      border-bottom: 2px solid #50fa7b;
+    }
+
+    body.light-mode .folder-group.drag-over-top {
+      border-top-color: #0d6efd;
+    }
+
+    body.light-mode .folder-group.drag-over-bottom {
+      border-bottom-color: #0d6efd;
     }
 
     .folder-header {
@@ -279,7 +339,7 @@
       display: none;
       flex-direction: column;
       padding: 4px 0;
-      min-width: 130px;
+      min-width: 155px;
     }
 
     .context-menu-item {
@@ -314,11 +374,39 @@
 
     .section-header {
       background: #44475a;
-      padding: 8px 12px;
-      font-size: 0.85rem;
+      padding: 6px 12px;
+      font-size: 0.75rem;
       font-weight: bold;
       text-transform: uppercase;
-      letter-spacing: 0.5px;
+      letter-spacing: 0.3px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .font-controls {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      text-transform: none;
+      font-weight: normal;
+      font-size: 0.75rem;
+    }
+
+    .font-btn {
+      background: transparent;
+      color: #f8f8f2;
+      border: 1px solid #6272a4;
+      padding: 1px 6px;
+      font-size: 0.75rem;
+      border-radius: 3px;
+      cursor: pointer;
+      font-weight: bold;
+      line-height: 1;
+    }
+
+    .font-btn:hover {
+      background: #6272a4;
     }
 
     .CodeMirror {
@@ -327,28 +415,547 @@
       font-size: 14px;
     }
 
+    .CodeMirror-linenumber {
+      cursor: pointer;
+    }
+
+    .breakpoints {
+      width: 14px;
+    }
+
+    .bp-marker {
+      color: #ff5555;
+      font-size: 13px;
+      line-height: 1;
+      text-align: center;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .bp-line-bg {
+      background: rgba(255, 85, 85, 0.16) !important;
+    }
+
+    .debug-active-line {
+      background: rgba(241, 250, 140, 0.28) !important;
+      border-left: 3px solid #f1fa8c;
+    }
+
+    body.light-mode .debug-active-line {
+      background: rgba(255, 193, 7, 0.35) !important;
+      border-left: 3px solid #d97706;
+    }
+
+    button.debug-btn {
+      background: #ffb86c;
+      color: #282a36;
+      padding: 6px 12px;
+      font-size: 0.85rem;
+    }
+
+    button.debug-btn.continue-btn {
+      background: #8be9fd;
+      color: #282a36;
+    }
+
+    #image-preview-pane {
+      display: none;
+      flex: 1;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #191a21;
+      padding: 16px;
+      overflow: auto;
+      gap: 10px;
+    }
+
+    #image-preview-pane img {
+      max-width: 95%;
+      max-height: 85%;
+      border: 1px solid #6272a4;
+      background: #ffffff;
+      border-radius: 4px;
+    }
+
+    body.light-mode #image-preview-pane {
+      background: #f8f9fa;
+    }
+
+    #trace-container {
+      display: none;
+      flex-direction: column;
+      background: #14151e;
+      border-top: 1px solid #44475a;
+      max-height: 36%;
+      min-height: 110px;
+      flex-shrink: 0;
+    }
+
+    #trace-topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 5px 10px;
+      background: #343746;
+      font-size: 0.75rem;
+      font-weight: bold;
+      color: #50fa7b;
+    }
+
+    #trace-table-wrap {
+      overflow: auto;
+      flex: 1;
+      padding: 6px 10px;
+    }
+
+    #trace-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: monospace;
+      font-size: 12.5px;
+    }
+
+    #trace-table th, #trace-table td {
+      text-align: left;
+      padding: 4px 8px;
+      border-bottom: 1px solid #343746;
+      vertical-align: top;
+    }
+
+    #trace-table th {
+      color: #8be9fd;
+      font-weight: bold;
+      position: sticky;
+      top: 0;
+      background: #14151e;
+    }
+
+    #trace-table td.var-name {
+      color: #ffb86c;
+      font-weight: bold;
+      white-space: nowrap;
+    }
+
+    #trace-table td.var-type {
+      color: #bd93f9;
+      white-space: nowrap;
+    }
+
+    #trace-table td.var-val {
+      color: #f8f8f2;
+      word-break: break-word;
+    }
+
+    body.light-mode #trace-container {
+      background: #ffffff;
+      border-top-color: #ced4da;
+    }
+
+    body.light-mode #trace-topbar {
+      background: #e9ecef;
+      color: #084298;
+    }
+
+    body.light-mode #trace-table th {
+      background: #ffffff;
+      color: #0d6efd;
+    }
+
+    body.light-mode #trace-table th,
+    body.light-mode #trace-table td {
+      border-bottom-color: #dee2e6;
+    }
+
+    body.light-mode #trace-table td.var-name {
+      color: #b45309;
+    }
+
+    body.light-mode #trace-table td.var-type {
+      color: #6f42c1;
+    }
+
+    body.light-mode #trace-table td.var-val {
+      color: #212529;
+    }
+
+    .CodeMirror-dialog {
+      background: #282a36 !important;
+      color: #f8f8f2 !important;
+      border-bottom: 1px solid #6272a4 !important;
+    }
+
+    .CodeMirror-dialog input {
+      color: #f8f8f2 !important;
+      background: #191a21 !important;
+      border: 1px solid #6272a4 !important;
+      padding: 2px 6px;
+    }
+
+    body.light-mode .CodeMirror-dialog {
+      background: #f8f9fa !important;
+      color: #212529 !important;
+      border-bottom: 1px solid #ced4da !important;
+    }
+
+    body.light-mode .CodeMirror-dialog input {
+      color: #212529 !important;
+      background: #ffffff !important;
+      border: 1px solid #adb5bd !important;
+    }
+
     #output {
       flex: 1;
       padding: 12px;
       font-family: monospace;
-      font-size: 14px;
+      font-size: 13px;
       white-space: pre-wrap;
       overflow-y: auto;
       background: #191a21;
       color: #f8f8f2;
     }
+
+    /* Visual / GUI Output Tabs & Canvas */
+    .output-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .output-tab-btn {
+      background: transparent;
+      color: #f8f8f2;
+      border: 1px solid #6272a4;
+      padding: 2px 8px;
+      font-size: 0.72rem;
+      font-weight: bold;
+      border-radius: 4px;
+      cursor: pointer;
+      text-transform: none;
+      letter-spacing: 0;
+    }
+
+    .output-tab-btn:hover {
+      background: #6272a4;
+    }
+
+    .output-tab-btn.active {
+      background: #50fa7b;
+      color: #282a36;
+      border-color: #50fa7b;
+    }
+
+    body.light-mode .output-tab-btn {
+      color: #212529;
+      border-color: #adb5bd;
+    }
+
+    body.light-mode .output-tab-btn:hover {
+      background: #ced4da;
+    }
+
+    body.light-mode .output-tab-btn.active {
+      background: #0d6efd;
+      color: #ffffff;
+      border-color: #0d6efd;
+    }
+
+    #visual-output-pane {
+      display: none;
+      flex: 1;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 12px;
+      overflow: auto;
+      background: #191a21;
+      gap: 12px;
+      user-select: text;
+    }
+
+    body.light-mode #visual-output-pane {
+      background: #f8f9fa;
+    }
+
+    #java-canvas-wrapper {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      max-width: 100%;
+    }
+
+    #java-graphics-canvas {
+      border: 1px solid #6272a4;
+      background: #ffffff;
+      border-radius: 4px;
+      max-width: 100%;
+      height: auto;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.35);
+    }
+
+    #java-canvas-caption {
+      font-family: monospace;
+      font-size: 0.75rem;
+      color: #8be9fd;
+    }
+
+    body.light-mode #java-canvas-caption {
+      color: #084298;
+    }
+
+    /* Swing-Lite JFrame Container */
+    #java-swing-wrapper {
+      display: none;
+      flex-direction: column;
+      width: 100%;
+      max-width: 520px;
+      border: 1px solid #6272a4;
+      border-radius: 8px;
+      overflow: hidden;
+      background: #282a36;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+    }
+
+    body.light-mode #java-swing-wrapper {
+      background: #ffffff;
+      border-color: #adb5bd;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+    }
+
+    #java-swing-titlebar {
+      background: #44475a;
+      color: #f8f8f2;
+      padding: 6px 12px;
+      font-size: 0.8rem;
+      font-weight: bold;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    body.light-mode #java-swing-titlebar {
+      background: #dee2e6;
+      color: #212529;
+    }
+
+    #java-swing-body {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 120px;
+    }
+
+    .swing-widget-label {
+      font-size: 0.9rem;
+      color: #f8f8f2;
+      padding: 2px 4px;
+    }
+
+    body.light-mode .swing-widget-label {
+      color: #212529;
+    }
+
+    .swing-widget-btn {
+      background: #bd93f9;
+      color: #282a36;
+      border: none;
+      padding: 7px 14px;
+      border-radius: 5px;
+      font-weight: bold;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+
+    .swing-widget-btn:hover {
+      opacity: 0.9;
+    }
+
+    .swing-widget-textfield {
+      background: #191a21;
+      color: #f8f8f2;
+      border: 1px solid #6272a4;
+      padding: 6px 10px;
+      border-radius: 4px;
+      font-family: monospace;
+      font-size: 0.85rem;
+    }
+
+    body.light-mode .swing-widget-textfield {
+      background: #ffffff;
+      color: #212529;
+      border-color: #adb5bd;
+    }
+
+    .swing-widget-textarea {
+      background: #191a21;
+      color: #f8f8f2;
+      border: 1px solid #6272a4;
+      padding: 8px;
+      border-radius: 4px;
+      font-family: monospace;
+      font-size: 0.85rem;
+      resize: vertical;
+    }
+
+    body.light-mode .swing-widget-textarea {
+      background: #ffffff;
+      color: #212529;
+      border-color: #adb5bd;
+    }
+
+    .swing-widget-checkbox {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.88rem;
+      color: #f8f8f2;
+      cursor: pointer;
+    }
+
+    body.light-mode .swing-widget-checkbox {
+      color: #212529;
+    }
+
+    /* Essentials Mode Overrides */
+    body.essentials-mode .full-tool-only {
+      display: none !important;
+    }
+
+    body.essentials-mode .breakpoints {
+      display: none !important;
+    }
+
+    body.essentials-mode .CodeMirror-linenumber {
+      cursor: default;
+    }
+
+    /* Light Mode Overrides */
+    body.light-mode {
+      background-color: #e9ecef;
+      color: #212529;
+    }
+
+    body.light-mode header,
+    body.light-mode .sidebar-section,
+    body.light-mode .editor-section,
+    body.light-mode .output-section {
+      background: #ffffff;
+      border: 1px solid #ced4da;
+    }
+
+    body.light-mode .title-container h2 {
+      color: #d63384;
+    }
+
+    body.light-mode .credit-text {
+      color: #6c757d;
+    }
+
+    body.light-mode button.theme-btn {
+      background: #f8f9fa;
+      color: #212529;
+      border-color: #adb5bd;
+    }
+
+    body.light-mode button.theme-btn:hover {
+      background: #e2e6ea;
+    }
+
+    body.light-mode .explorer-header,
+    body.light-mode .section-header {
+      background: #dee2e6;
+      color: #212529;
+    }
+
+    body.light-mode .icon-btn,
+    body.light-mode .font-btn {
+      color: #212529;
+      border-color: #adb5bd;
+    }
+
+    body.light-mode .icon-btn:hover,
+    body.light-mode .font-btn:hover {
+      background: #ced4da;
+    }
+
+    body.light-mode .folder-header {
+      background: #f1f3f5;
+      color: #495057;
+    }
+
+    body.light-mode .folder-header:hover {
+      background: #e9ecef;
+    }
+
+    body.light-mode .folder-icon {
+      color: #0d6efd;
+    }
+
+    body.light-mode .file-item {
+      color: #212529;
+    }
+
+    body.light-mode .file-item:hover {
+      background: #e9ecef;
+    }
+
+    body.light-mode .file-item.active {
+      background: #cfe2ff;
+      color: #084298;
+    }
+
+    body.light-mode .context-menu {
+      background: #ffffff;
+      border-color: #ced4da;
+    }
+
+    body.light-mode .context-menu-item {
+      color: #212529;
+    }
+
+    body.light-mode .context-menu-item:hover {
+      background: #e9ecef;
+      color: #084298;
+    }
+
+    body.light-mode #output {
+      background: #f8f9fa;
+      color: #212529;
+    }
+
+    body.light-mode #input-modal > div {
+      background: #ffffff !important;
+      border-color: #ced4da !important;
+    }
+
+    body.light-mode #input-modal-prompt {
+      color: #212529 !important;
+    }
+
+    body.light-mode #input-modal-field {
+      background: #f8f9fa !important;
+      color: #212529 !important;
+      border-color: #ced4da !important;
+    }
   </style>
 </head>
-<body onclick="hideContextMenu()">
+<body class="essentials-mode" onclick="hideContextMenu()">
 
   <header>
     <div class="title-container">
       <h2>Java IDE</h2>
       <span class="credit-text">Created by S. Neeman with Gemini ♊</span>
     </div>
-    <span id="status" class="status" style="color: rgb(241, 250, 140);">Initializing Java Engine...</span>
+    <span id="status" class="status" style="color: rgb(241, 250, 140);" data-state="loading">Initializing Java Engine...</span>
     <div class="toolbar">
+      <button id="mode-toggle-btn" class="theme-btn" onclick="toggleIdeMode()" title="Switch between Essentials Mode and Full Tools">🛠️ Full Tools</button>
+      <button id="theme-toggle-btn" class="theme-btn" onclick="toggleTheme()" title="Switch Theme">☀️ Light Mode</button>
       <button id="run-btn" onclick="runCode()" disabled="">▶ Run Main</button>
+      <button id="step-btn" class="debug-btn" onclick="debugStep()" style="display: none;" title="Execute Current Line and Pause on Next (F10)">⏭ Step (F10)</button>
+      <button id="continue-btn" class="debug-btn continue-btn" onclick="debugContinue()" style="display: none;" title="Resume Until Next Breakpoint (F8)">▶▶ Continue (F8)</button>
+      <button id="stop-btn" class="stop-btn" onclick="stopCode()" style="display: none;">⏹ Stop</button>
       <button class="secondary" onclick="saveSelfHTML()">💾 Save IDE State (.html)</button>
     </div>
   </header>
@@ -359,101 +966,100 @@
         <span class="explorer-title">Explorer</span>
         <div class="explorer-actions">
           <button class="icon-btn" onclick="createNewFolder()" title="Create Package/Folder">+ Package</button>
-          <button class="icon-btn" onclick="createNewFile()" title="Create File">+ File</button>
+          <button class="icon-btn" onclick="createNewFile()" title="Create File in Active Package">+ File</button>
+          <button class="icon-btn" onclick="triggerFileUpload()" title="Upload Image, CSV, TXT, JAVA, JSON, or Project ZIP">⬆ Upload</button>
+          <input type="file" id="file-upload-input" multiple="" accept="image/*,.csv,.txt,.java,.json,.zip" style="display: none;" onchange="handleFileUpload(event)">
         </div>
       </div>
-      <div id="sidebar-tree"><div class="folder-group"><div class="folder-header">
-          <span class="folder-label">
-            <span class="folder-icon">▼</span> 📦 DemoInput
-          </span>
-          <div class="item-actions">
-            <button class="action-btn" title="Rename package">✏️</button>
-            <button class="action-btn" title="Add File">+ File</button>
-          </div>
-        </div><ul class="file-list "><li class="file-item">
-            <span class="file-label">☕ Main.java</span>
-            <div class="item-actions">
-              <button class="action-btn" title="Rename file">✏️</button>
-              <button class="action-btn delete-btn" title="Delete file">🗑️</button>
-            </div>
-          </li></ul></div><div class="folder-group"><div class="folder-header">
-          <span class="folder-label">
-            <span class="folder-icon">▼</span> 📦 DemoStaticMethods
-          </span>
-          <div class="item-actions">
-            <button class="action-btn" title="Rename package">✏️</button>
-            <button class="action-btn" title="Add File">+ File</button>
-          </div>
-        </div><ul class="file-list "><li class="file-item">
-            <span class="file-label">☕ Main.java</span>
-            <div class="item-actions">
-              <button class="action-btn" title="Rename file">✏️</button>
-              <button class="action-btn delete-btn" title="Delete file">🗑️</button>
-            </div>
-          </li></ul></div><div class="folder-group"><div class="folder-header">
-          <span class="folder-label">
-            <span class="folder-icon">▼</span> 📦 DemoFileIO
-          </span>
-          <div class="item-actions">
-            <button class="action-btn" title="Rename package">✏️</button>
-            <button class="action-btn" title="Add File">+ File</button>
-          </div>
-        </div><ul class="file-list "><li class="file-item">
-            <span class="file-label">☕ Main.java</span>
-            <div class="item-actions">
-              <button class="action-btn" title="Rename file">✏️</button>
-              <button class="action-btn delete-btn" title="Delete file">🗑️</button>
-            </div>
-          </li><li class="file-item">
-            <span class="file-label">📄 sample.txt</span>
-            <div class="item-actions">
-              <button class="action-btn" title="Rename file">✏️</button>
-              <button class="action-btn delete-btn" title="Delete file">🗑️</button>
-            </div>
-          </li></ul></div><div class="folder-group"><div class="folder-header">
-          <span class="folder-label">
-            <span class="folder-icon">▼</span> 📦 DemoClasses
-          </span>
-          <div class="item-actions">
-            <button class="action-btn" title="Rename package">✏️</button>
-            <button class="action-btn" title="Add File">+ File</button>
-          </div>
-        </div><ul class="file-list "><li class="file-item active">
-            <span class="file-label">☕ Main.java</span>
-            <div class="item-actions">
-              <button class="action-btn" title="Rename file">✏️</button>
-              <button class="action-btn delete-btn" title="Delete file">🗑️</button>
-            </div>
-          </li><li class="file-item">
-            <span class="file-label">☕ Bank.java</span>
-            <div class="item-actions">
-              <button class="action-btn" title="Rename file">✏️</button>
-              <button class="action-btn delete-btn" title="Delete file">🗑️</button>
-            </div>
-          </li></ul></div></div>
+      <div id="sidebar-tree"></div>
     </div>
 
     <div class="resizer" id="resizer-1"></div>
 
     <div id="context-menu" class="context-menu" style="display: none;">
+      <div id="ctx-download" class="context-menu-item">⬇️ Download</div>
       <div id="ctx-rename" class="context-menu-item">✏️ Rename</div>
       <div id="ctx-delete" class="context-menu-item danger">🗑️ Delete</div>
     </div>
 
     <div class="editor-section" id="editor-pane">
-      <div id="editor-header" class="section-header">Editor — DemoClasses / Main.java</div>
+      <div class="section-header">
+        <span id="editor-header">Editor — DemoInput / Main.java</span>
+        <div class="font-controls">
+          <button class="font-btn full-tool-only" id="clear-bp-btn" onclick="clearAllBreakpoints()" title="Clear All Breakpoints" style="display: none; margin-right: 4px; color: #ff5555;">● Clear BPs</button>
+          <button class="font-btn full-tool-only" onclick="triggerFindReplace()" title="Find &amp; Replace (Ctrl+H / Ctrl+F)" style="margin-right: 6px;">🔁 Replace</button>
+          <span>Font Size</span>
+          <button class="font-btn" onclick="changeFontSize('editor', 1)">+</button>
+          <button class="font-btn" onclick="changeFontSize('editor', -1)">-</button>
+        </div>
+      </div>
       <textarea id="code-editor" style="display: none;"></textarea>
+      <div id="image-preview-pane" style="display: none;">
+        <img id="explorer-image-preview" alt="Image Preview">
+        <span id="explorer-image-info" style="font-family: monospace; font-size: 0.8rem; color: #8be9fd;"></span>
+      </div>
     </div>
 
     <div class="resizer" id="resizer-2"></div>
 
     <div class="output-section" id="output-pane">
-      <div class="section-header">Console Output</div>
+      <div class="section-header">
+        <div class="output-tabs">
+          <button id="tab-console-btn" class="output-tab-btn active" onclick="switchOutputTab('console')">Console</button>
+          <button id="tab-visual-btn" class="output-tab-btn" onclick="switchOutputTab('visual')">🎨 Visual / GUI</button>
+        </div>
+        <div class="font-controls">
+          <button class="font-btn full-tool-only" id="toggle-trace-btn" onclick="toggleTracePanel()" style="margin-right: 4px;" title="Toggle Variable Trace Watcher">🔍 Variables</button>
+          <button class="font-btn full-tool-only" onclick="copyConsoleOutput()" style="margin-right: 4px;" title="Copy Console Output">📋 Copy</button>
+          <button class="font-btn full-tool-only" onclick="clearConsoleOutput()" style="margin-right: 6px;" title="Clear Console">🧹 Clear</button>
+          <span>Font Size</span>
+          <button class="font-btn" onclick="changeFontSize('output', 1)">+</button>
+          <button class="font-btn" onclick="changeFontSize('output', -1)">-</button>
+        </div>
+      </div>
       <div id="output">Initializing Execution Engine...</div>
+      <div id="visual-output-pane">
+        <div id="visual-empty-hint" style="font-family: monospace; font-size: 0.82rem; opacity: 0.75; text-align: center; margin-top: 24px;">
+          Run a program using StdDraw, Picture / BufferedImage, or JFrame to render graphics &amp; GUI components here.
+        </div>
+        <div id="java-canvas-wrapper">
+          <canvas id="java-graphics-canvas" width="400" height="400"></canvas>
+          <div style="display: flex; gap: 10px; align-items: center;">
+            <span id="java-canvas-caption">Canvas (400 × 400)</span>
+            <button class="font-btn" onclick="downloadJavaCanvas()" title="Download Canvas as PNG">⬇️ Save PNG</button>
+          </div>
+        </div>
+        <div id="java-swing-wrapper">
+          <div id="java-swing-titlebar">
+            <span id="java-swing-title">JFrame Window</span>
+            <span style="font-size: 0.7rem; opacity: 0.8;">Swing-Lite</span>
+          </div>
+          <div id="java-swing-body"></div>
+        </div>
+      </div>
+      <div id="trace-container" style="display: none;">
+        <div id="trace-topbar">
+          <span>Variable Watcher (AP CSA Scope)</span>
+          <span id="trace-count" style="font-weight: normal; opacity: 0.85;">0 variables</span>
+        </div>
+        <div id="trace-table-wrap">
+          <table id="trace-table">
+            <thead>
+              <tr>
+                <th>Variable</th>
+                <th>Type</th>
+                <th>Value</th>
+              </tr>
+            </thead>
+            <tbody id="trace-tbody">
+              <tr><td colspan="3" style="opacity: 0.7;">Run a Java class to inspect variables, arrays, and ArrayLists.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </div>
 
-  <!-- Custom Input Modal -->
   <div id="input-modal" style="display: none; position: fixed; inset: 0px; background: rgba(0, 0, 0, 0.7); align-items: center; justify-content: center; z-index: 9999;">
     <div style="background: #282a36; border: 1px solid #6272a4; padding: 18px; border-radius: 8px; width: 320px; display: flex; flex-direction: column; gap: 10px;">
       <label id="input-modal-prompt" style="font-family: monospace; color: #f8f8f2; font-size: 14px;">Scanner Input: </label>
@@ -462,52 +1068,512 @@
     </div>
   </div>
 
-  <!-- Embedded Projects JSON -->
   <script id="embedded-projects" type="application/json">
 {
   "DemoInput": {
-    "Main.java": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner scanner = new Scanner(System.in);\n        \n        System.out.print(\"Enter first number: \");\n        int num1 = scanner.nextInt();\n        \n        System.out.print(\"Enter second number: \");\n        int num2 = scanner.nextInt();\n        \n        System.out.println(\"Sum: \" + (num1 + num2));\n    }\n}"
+    "Main.java": "/*\n    --- README ---\n    \n    Reloading the page will **lose your work**\n    \n    You must **save your IDE state** often!!\n        (top right button)\n    Then you can open that local file to recover your work\n        (located in your 'downloads' folder)\n\n*/\n\nimport java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner scanner = new Scanner(System.in);\n        \n        System.out.print(\"Enter first number: \");\n        int num1 = scanner.nextInt();\n        \n        System.out.print(\"Enter second number: \");\n        int num2 = scanner.nextInt();\n        \n        System.out.println(\"Sum: \" + (num1 + num2));\n        System.out.println(\"Integer division (num1 / num2): \" + (num1 / num2));\n        System.out.println(\"Double division: \" + ((double) num1 / num2));\n    }\n}"
   },
-  "DemoStaticMethods": {
-    "Main.java": "public class Main {\n    public static void main(String[] args) {\n        int result = Main.add(15, 27);\n        System.out.println(\"Java Calculation Result: \" + result);\n    }\n    \n    \n    \n    public static int add(int a, int b){\n        return a+b;\n    }\n}"
+  "DemoArrayList": {
+    "Main.java": "import java.util.ArrayList;\n\npublic class Main {\n    public static void main(String[] args) {\n        ArrayList<String> roster = new ArrayList<String>();\n        roster.add(\"Alex\");\n        roster.add(\"Jordan\");\n        roster.add(\"Sam\");\n        roster.add(1, \"Taylor\");\n        \n        System.out.println(\"Roster: \" + roster);\n        System.out.println(\"Size: \" + roster.size());\n        \n        String removed = roster.remove(2);\n        System.out.println(\"Removed: \" + removed);\n        roster.set(0, \"Maya\");\n        \n        for (String student : roster) {\n            System.out.println(\"Student: \" + student);\n        }\n    }\n}"
+  },
+  "Demo2DArrays": {
+    "Main.java": "import java.util.Arrays;\n\npublic class Main {\n    public static void main(String[] args) {\n        int[][] grid = {\n            {85, 92, 88},\n            {90, 95, 91}\n        };\n        \n        System.out.println(\"Rows: \" + grid.length + \", Cols: \" + grid[0].length);\n        System.out.println(\"Grid: \" + Arrays.deepToString(grid));\n        \n        int sum = 0;\n        for (int[] row : grid) {\n            for (int score : row) {\n                sum += score;\n            }\n        }\n        double avg = (double) sum / (grid.length * grid[0].length);\n        System.out.println(\"Class Average: \" + avg);\n    }\n}"
+  },
+  "DemoInheritance": {
+    "Main.java": "public class Main {\n    public static void main(String[] args) {\n        Book b1 = new Book(\"1984\", \"George Orwell\");\n        PictureBook b2 = new PictureBook(\"The Snowy Day\", \"Ezra Jack Keats\", \"Ezra Jack Keats\");\n        \n        System.out.println(b1);\n        System.out.println(b2);\n    }\n}",
+    "Book.java": "public class Book {\n    private String title;\n    private String author;\n    \n    public Book(String t, String a) {\n        this.title = t;\n        this.author = a;\n    }\n    \n    public String getTitle() {\n        return this.title;\n    }\n    \n    public String toString() {\n        return this.title + \" by \" + this.author;\n    }\n}",
+    "PictureBook.java": "public class PictureBook extends Book {\n    private String illustrator;\n    \n    public PictureBook(String t, String a, String i) {\n        super(t, a);\n        this.illustrator = i;\n    }\n    \n    @Override\n    public String toString() {\n        return super.toString() + \" (illustrated by \" + this.illustrator + \")\";\n    }\n}"
   },
   "DemoFileIO": {
-    "Main.java": "import java.io.File;\nimport java.io.PrintWriter;\nimport java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        try {\n            File file = new File(\"data.txt\");\n            PrintWriter pw = new PrintWriter(file);\n            pw.println(\"Line 1: Hello from Java File I/O!\");\n            pw.println(\"Line 2: Interactive file writing works.\");\n            pw.close();\n            System.out.println(\"Successfully wrote to 'data.txt'.\");\n\n            Scanner scanner = new Scanner(file);\n            System.out.println(\"\\n--- Reading 'data.txt' ---\");\n            while (scanner.hasNextLine()) {\n                System.out.println(scanner.nextLine());\n            }\n            scanner.close();\n        } catch (Exception e) {\n            System.out.println(\"Error: \" + e.getMessage());\n        }\n    }\n}",
-    "sample.txt": "This is a sample text file created in the workspace."
+    "Main.java": "import java.io.File;\nimport java.io.PrintWriter;\nimport java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        try {\n            File file = new File(\"scores.txt\");\n            PrintWriter pw = new PrintWriter(file);\n            pw.println(\"92 88 95\");\n            pw.println(\"100 84 91\");\n            pw.close();\n            System.out.println(\"Wrote scores.txt to Explorer.\");\n\n            Scanner scanner = new Scanner(file);\n            int total = 0;\n            int count = 0;\n            while (scanner.hasNextInt()) {\n                total += scanner.nextInt();\n                count++;\n            }\n            scanner.close();\n            System.out.println(\"Read \" + count + \" scores. Average: \" + ((double) total / count));\n        } catch (Exception e) {\n            System.out.println(\"Error: \" + e.getMessage());\n        }\n    }\n}",
+    "sample.txt": "Sample text file in workspace."
   },
-  "DemoClasses": {
-    "Main.java": "public class Main {\n    public static void main(String[] args) {\n        System.out.println(\"Hello from DemoClasses!\");\n        \n        Bank b = new Bank(\"Mo\", 100);\n        b.addMoney(50);\n        b.removeMoney(10);\n        System.out.println(\"Balance: \" + b.getMoney());\n        System.out.println(b);\n    }\n}",
-    "Bank.java": "public class Bank {\n    \n    public Bank(String n, int m){\n        this.name = n;\n        this.money = m;\n    }\n    \n    public void addMoney(int p){\n        System.out.println(this.money);\n        this.money += p;\n    }\n    \n    public void removeMoney(int p){\n        if (this.money > p){\n            this.money -= p;\n        }\n        System.out.println(this.money);\n    }\n    \n    public int getMoney(){\n        System.out.println(this.money);\n        return this.money;\n    }\n    \n    public String toString(){\n        return this.name + \" has $\" + this.money;\n    }\n    \n}\n"
+  "DemoGraphics": {
+    "Main.java": "import java.awt.Color;\n\npublic class Main {\n    public static void main(String[] args) {\n        StdDraw.setCanvasSize(400, 400);\n        StdDraw.setXscale(0, 400);\n        StdDraw.setYscale(0, 400);\n\n        // Background\n        StdDraw.clear(new Color(25, 28, 42));\n\n        // Concentric Target Rings\n        Color[] ringColors = {Color.RED, Color.WHITE, Color.BLUE, Color.YELLOW};\n        int[] radii = {150, 115, 80, 45};\n        for (int i = 0; i < radii.length; i++) {\n            StdDraw.setPenColor(ringColors[i]);\n            StdDraw.filledCircle(200, 210, radii[i]);\n        }\n\n        // Caption\n        StdDraw.setPenColor(Color.WHITE);\n        StdDraw.text(200, 30, \"StdDraw 2D Vector Graphics\");\n        System.out.println(\"Rendered target graphic on Visual / GUI canvas!\");\n    }\n}"
+  },
+  "DemoPicture": {
+    "Main.java": "import java.awt.Color;\n\npublic class Main {\n    public static void main(String[] args) {\n        // Create a 240x180 procedural gradient image\n        Picture pic = new Picture(240, 180);\n        for (int y = 0; y < pic.getHeight(); y++) {\n            for (int x = 0; x < pic.getWidth(); x++) {\n                int r = (x * 255) / pic.getWidth();\n                int g = (y * 255) / pic.getHeight();\n                int b = 180;\n                pic.set(x, y, new Color(r, g, b));\n            }\n        }\n\n        // Apply a grayscale filter to the right half (AP CSA 2D Pixel Lab)\n        for (int y = 0; y < pic.getHeight(); y++) {\n            for (int x = pic.getWidth() / 2; x < pic.getWidth(); x++) {\n                Pixel p = pic.getPixel(x, y);\n                int avg = (p.getRed() + p.getGreen() + p.getBlue()) / 3;\n                p.setRed(avg);\n                p.setGreen(avg);\n                p.setBlue(avg);\n            }\n        }\n\n        pic.show();\n        pic.save(\"gradient_filter.png\");\n        System.out.println(\"Left: RGB Gradient | Right: Grayscale Filter\");\n        System.out.println(\"Saved gradient_filter.png to Explorer!\");\n    }\n}"
+  },
+  "DemoGUI": {
+    "Main.java": "import javax.swing.*;\nimport java.awt.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        JFrame frame = new JFrame(\"AP CSA Click Counter\");\n        frame.setLayout(new FlowLayout());\n\n        JLabel prompt = new JLabel(\"Enter your name:\");\n        JTextField nameField = new JTextField(14);\n        JButton greetBtn = new JButton(\"Greet & Count\");\n        JLabel resultLabel = new JLabel(\"Clicks: 0\");\n\n        int[] clicks = {0};\n\n        greetBtn.addActionListener(e -> {\n            clicks[0]++;\n            String name = nameField.getText().trim();\n            if (name.length() == 0) {\n                name = \"Student\";\n            }\n            resultLabel.setText(\"Hello, \" + name + \"! Clicks: \" + clicks[0]);\n            System.out.println(\"Button clicked by \" + name + \" (\" + clicks[0] + \")\");\n        });\n\n        frame.add(prompt);\n        frame.add(nameField);\n        frame.add(greetBtn);\n        frame.add(resultLabel);\n        frame.setVisible(true);\n    }\n}"
   }
 }
 </script>
 
   <script>
     let isJavaReady = false;
+    let isCodeRunning = false;
     let projects = {};
-    let collapsedFolders = {}; 
+    let collapsedFolders = {};
     let activeProject = "";
     let activeFile = "";
-    let pendingPrompt = ""; 
+    let pendingPrompt = "";
+    let editorFontSize = 14;
+    let outputFontSize = 13;
+
+    window.__javaExecState = {
+      stopRequested: false
+    };
+
+    function stopCode() {
+      window.__javaExecState.stopRequested = true;
+      if (window.__debugState.paused && window.__debugState.resumeResolver) {
+        window.__debugState.paused = false;
+        window.__debugState.stepMode = false;
+        setDebugControlsVisible(false);
+        clearDebugHighlight();
+        const resolve = window.__debugState.resumeResolver;
+        window.__debugState.resumeResolver = null;
+        resolve();
+      }
+      const stopBtn = document.getElementById("stop-btn");
+      if (stopBtn) stopBtn.disabled = true;
+    }
+
+    function normalizeJavaIndentation(code) {
+      return code.split("\n").map(line => {
+        let col = 0;
+        let i = 0;
+        while (i < line.length) {
+          if (line[i] === " ") {
+            col += 1;
+            i += 1;
+          } else if (line[i] === "\t") {
+            const spacesToAdd = 4 - (col % 4);
+            col += spacesToAdd;
+            i += 1;
+          } else {
+            break;
+          }
+        }
+        return " ".repeat(col) + line.slice(i);
+      }).join("\n");
+    }
 
     function updateRunButtonState() {
       const runBtn = document.getElementById("run-btn");
+      const stopBtn = document.getElementById("stop-btn");
       const isJavaFile = activeFile.toLowerCase().endsWith(".java");
-      runBtn.disabled = !(isJavaReady && isJavaFile);
+      runBtn.disabled = !(isJavaReady && isJavaFile && !isCodeRunning);
+      if (stopBtn) {
+        stopBtn.style.display = isCodeRunning ? "inline-block" : "none";
+        stopBtn.disabled = false;
+      }
     }
+
+    const javaKeywordsAndBuiltins = [
+      "public", "private", "protected", "class", "interface", "enum", "extends", "implements",
+      "static", "final", "void", "int", "double", "float", "boolean", "char", "long",
+      "String", "new", "return", "if", "else", "for", "while", "do",
+      "switch", "case", "break", "continue", "try", "catch", "finally", "throws",
+      "import", "package", "true", "false", "null", "this", "super", "Override",
+      "System", "out", "println", "print", "Scanner", "File", "PrintWriter", "FileWriter",
+      "ArrayList", "List", "add", "get", "set", "remove", "size", "isEmpty", "clear", "contains", "indexOf",
+      "Arrays", "toString", "deepToString", "sort",
+      "Math", "abs", "pow", "sqrt", "random", "max", "min",
+      "Integer", "Double", "Boolean", "MIN_VALUE", "MAX_VALUE", "parseInt", "parseDouble", "intValue", "doubleValue",
+      "substring", "length", "equals", "compareTo", "nextInt", "nextDouble", "nextLine", "next", "hasNext", "hasNextInt", "hasNextDouble", "hasNextLine",
+      "StdDraw", "setCanvasSize", "setXscale", "setYscale", "setPenColor", "setPenRadius", "clear", "line", "point", "circle", "filledCircle", "square", "filledSquare", "rectangle", "filledRectangle", "polygon", "filledPolygon", "text", "picture", "pause", "show",
+      "Color", "RED", "GREEN", "BLUE", "YELLOW", "CYAN", "MAGENTA", "ORANGE", "PINK", "BLACK", "WHITE", "GRAY", "LIGHT_GRAY", "DARK_GRAY", "getRed", "getGreen", "getBlue",
+      "Picture", "Pixel", "getWidth", "getHeight", "getPixel", "getPixels2D", "setRed", "setGreen", "setBlue", "setColor", "save",
+      "BufferedImage", "ImageIO", "read", "write", "getRGB", "setRGB",
+      "JFrame", "JPanel", "JLabel", "JButton", "JTextField", "JTextArea", "JCheckBox", "JOptionPane",
+      "FlowLayout", "GridLayout", "BorderLayout", "setLayout", "setTitle", "setText", "getText", "isSelected", "setSelected", "addActionListener", "setVisible", "showMessageDialog", "showInputDialog"
+    ];
+
+    const isInitiallyLight = document.body.classList.contains("light-mode");
 
     const editor = CodeMirror.fromTextArea(document.getElementById("code-editor"), {
       mode: "text/x-java",
-      theme: "dracula",
+      theme: isInitiallyLight ? "default" : "dracula",
       lineNumbers: true,
+      gutters: ["CodeMirror-linenumbers", "breakpoints"],
       indentUnit: 4,
       tabSize: 4,
       indentWithTabs: false,
-      autoCloseBrackets: true,
+      autoCloseBrackets: {
+        pairs: "()[]{}''\"\"",
+        triples: "\"'",
+        explode: "()[]{}"
+      },
       extraKeys: {
+        "Tab": function(cm) {
+          if (cm.somethingSelected()) {
+            cm.indentSelection("add");
+          } else {
+            const spaces = Array(cm.getOption("indentUnit") + 1).join(" ");
+            cm.replaceSelection(spaces, "end", "+input");
+          }
+        },
+        "Shift-Tab": function(cm) {
+          cm.indentSelection("subtract");
+        },
         "Ctrl-/": "toggleComment",
         "Cmd-/": "toggleComment",
-        "Alt-/": "toggleComment"
+        "Alt-/": "toggleComment",
+        "Ctrl-Space": "autocomplete",
+        "Ctrl-H": function(cm) {
+          if (!isEssentialsMode()) cm.execCommand("replace");
+        },
+        "Cmd-Option-F": function(cm) {
+          if (!isEssentialsMode()) cm.execCommand("replace");
+        }
+      },
+      hintOptions: {
+        completeSingle: false,
+        hint: function(cm, options) {
+          const cur = cm.getCursor();
+          const token = cm.getTokenAt(cur);
+          const start = token.start;
+          const end = cur.ch;
+          const line = cur.line;
+          const word = token.string.trim();
+
+          const anywordList = CodeMirror.hint.anyword(cm, options);
+          const suggestions = anywordList ? anywordList.list : [];
+
+          const combined = new Set([...javaKeywordsAndBuiltins, ...suggestions]);
+
+          const list = Array.from(combined).filter(item => {
+            return item.toLowerCase().startsWith(word.toLowerCase());
+          });
+
+          return {
+            list: list,
+            from: CodeMirror.Pos(line, start),
+            to: CodeMirror.Pos(line, end)
+          };
+        }
+      }
+    });
+
+    // --- Visual Breakpoints & Line-by-Line Step Debugger ---
+    let projectBreakpoints = {};
+    window.__debugState = {
+      paused: false,
+      stepMode: false,
+      activeLine: null,
+      resumeResolver: null
+    };
+
+    function getBpKey() {
+      return `${activeProject}/${activeFile}`;
+    }
+
+    function getActiveBreakpointSet() {
+      const key = getBpKey();
+      if (!projectBreakpoints[key]) {
+        projectBreakpoints[key] = new Set();
+      }
+      return projectBreakpoints[key];
+    }
+
+    function makeBreakpointMarker() {
+      const marker = document.createElement("div");
+      marker.className = "bp-marker";
+      marker.textContent = "●";
+      return marker;
+    }
+
+    function updateClearBpButton() {
+      const btn = document.getElementById("clear-bp-btn");
+      if (!btn) return;
+      const bps = getActiveBreakpointSet();
+      btn.style.display = bps.size > 0 ? "inline-block" : "none";
+    }
+
+    function toggleBreakpoint(lineZeroBased) {
+      if (isEssentialsMode()) return;
+      if (!activeFile.toLowerCase().endsWith(".java")) return;
+      const lineNum = lineZeroBased + 1;
+      const bps = getActiveBreakpointSet();
+      const info = editor.lineInfo(lineZeroBased);
+      if (!info) return;
+
+      if (bps.has(lineNum)) {
+        bps.delete(lineNum);
+        editor.setGutterMarker(lineZeroBased, "breakpoints", null);
+        editor.removeLineClass(lineZeroBased, "background", "bp-line-bg");
+      } else {
+        bps.add(lineNum);
+        editor.setGutterMarker(lineZeroBased, "breakpoints", makeBreakpointMarker());
+        editor.addLineClass(lineZeroBased, "background", "bp-line-bg");
+      }
+      updateClearBpButton();
+    }
+
+    function restoreBreakpointsInEditor() {
+      const lineCount = editor.lineCount();
+      const bps = getActiveBreakpointSet();
+      for (let i = 0; i < lineCount; i++) {
+        const lineNum = i + 1;
+        if (bps.has(lineNum)) {
+          editor.setGutterMarker(i, "breakpoints", makeBreakpointMarker());
+          editor.addLineClass(i, "background", "bp-line-bg");
+        } else {
+          editor.setGutterMarker(i, "breakpoints", null);
+          editor.removeLineClass(i, "background", "bp-line-bg");
+        }
+      }
+      updateClearBpButton();
+    }
+
+    function clearAllBreakpoints() {
+      const bps = getActiveBreakpointSet();
+      bps.clear();
+      restoreBreakpointsInEditor();
+    }
+
+    function highlightDebugLine(lineNum) {
+      clearDebugHighlight();
+      if (lineNum && lineNum >= 1 && lineNum <= editor.lineCount()) {
+        window.__debugState.activeLine = lineNum - 1;
+        editor.addLineClass(lineNum - 1, "background", "debug-active-line");
+        editor.scrollIntoView({ line: lineNum - 1, ch: 0 }, 80);
+      }
+    }
+
+    function clearDebugHighlight() {
+      if (window.__debugState.activeLine !== null) {
+        try {
+          editor.removeLineClass(window.__debugState.activeLine, "background", "debug-active-line");
+        } catch (e) {}
+        window.__debugState.activeLine = null;
+      }
+    }
+
+    function setDebugControlsVisible(visible) {
+      const stepBtn = document.getElementById("step-btn");
+      const contBtn = document.getElementById("continue-btn");
+      if (stepBtn) stepBtn.style.display = visible ? "inline-block" : "none";
+      if (contBtn) contBtn.style.display = visible ? "inline-block" : "none";
+    }
+
+    function debugStep() {
+      if (!window.__debugState.paused || !window.__debugState.resumeResolver) return;
+      window.__debugState.stepMode = true;
+      window.__debugState.paused = false;
+      setDebugControlsVisible(false);
+      const resolve = window.__debugState.resumeResolver;
+      window.__debugState.resumeResolver = null;
+      resolve();
+    }
+
+    function debugContinue() {
+      if (!window.__debugState.paused || !window.__debugState.resumeResolver) return;
+      window.__debugState.stepMode = false;
+      window.__debugState.paused = false;
+      setDebugControlsVisible(false);
+      clearDebugHighlight();
+      const resolve = window.__debugState.resumeResolver;
+      window.__debugState.resumeResolver = null;
+      resolve();
+    }
+
+    window.debugBridge = {
+      shouldPause: function(lineNum) {
+        if (window.__javaExecState.stopRequested) return false;
+        const bps = getActiveBreakpointSet();
+        return window.__debugState.stepMode || bps.has(lineNum);
+      },
+      pauseAtLine: function(lineNum, varsList) {
+        return new Promise((resolve) => {
+          window.__debugState.paused = true;
+          window.__debugState.resumeResolver = resolve;
+          highlightDebugLine(lineNum);
+          updateTraceTable(varsList);
+
+          const tc = document.getElementById("trace-container");
+          if (tc && tc.style.display === "none") {
+            tc.style.display = "flex";
+          }
+
+          const statusEl = document.getElementById("status");
+          if (statusEl) {
+            statusEl.innerText = `Paused at line ${lineNum}`;
+            statusEl.dataset.state = "loading";
+            updateStatusColor(statusEl, "loading");
+          }
+          setDebugControlsVisible(true);
+        });
+      }
+    };
+
+    editor.on("gutterClick", function(cm, line, gutter) {
+      if (isEssentialsMode()) return;
+      if (gutter === "CodeMirror-linenumbers" || gutter === "breakpoints") {
+        toggleBreakpoint(line);
+      }
+    });
+
+    document.addEventListener("keydown", function(e) {
+      if (!window.__debugState.paused) return;
+      if (e.key === "F10") {
+        e.preventDefault();
+        debugStep();
+      } else if (e.key === "F8") {
+        e.preventDefault();
+        debugContinue();
+      }
+    });
+
+    function clearConsoleOutput() {
+      const outputDiv = document.getElementById("output");
+      if (outputDiv) outputDiv.textContent = "";
+    }
+
+    function copyConsoleOutput() {
+      const outputDiv = document.getElementById("output");
+      if (!outputDiv) return;
+      navigator.clipboard.writeText(outputDiv.textContent || "").then(() => {
+        const statusEl = document.getElementById("status");
+        const prev = statusEl.innerText;
+        statusEl.innerText = "Copied console output!";
+        setTimeout(() => { statusEl.innerText = prev; }, 1500);
+      });
+    }
+
+    function triggerFindReplace() {
+      editor.focus();
+      editor.execCommand("replace");
+    }
+
+    function toggleTracePanel() {
+      const tc = document.getElementById("trace-container");
+      if (!tc) return;
+      tc.style.display = tc.style.display === "none" ? "flex" : "none";
+    }
+
+    function updateTraceTable(rows) {
+      const tbody = document.getElementById("trace-tbody");
+      const countEl = document.getElementById("trace-count");
+      if (!tbody) return;
+      const items = Array.isArray(rows) ? rows : [];
+
+      if (countEl) {
+        countEl.textContent = `${items.length} variable${items.length === 1 ? "" : "s"}`;
+      }
+
+      if (items.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="3" style="opacity: 0.7;">No local variables recorded in main().</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = "";
+      items.forEach((item) => {
+        const tr = document.createElement("tr");
+        const tdName = document.createElement("td");
+        tdName.className = "var-name";
+        tdName.textContent = item.name;
+
+        const tdType = document.createElement("td");
+        tdType.className = "var-type";
+        tdType.textContent = item.type;
+
+        const tdVal = document.createElement("td");
+        tdVal.className = "var-val";
+        tdVal.textContent = item.value;
+
+        tr.appendChild(tdName);
+        tr.appendChild(tdType);
+        tr.appendChild(tdVal);
+        tbody.appendChild(tr);
+      });
+    }
+
+    function updateStatusColor(statusEl, state) {
+      const isLight = document.body.classList.contains("light-mode");
+      if (state === "ready") {
+        statusEl.style.color = isLight ? "#198754" : "#50fa7b";
+      } else if (state === "error") {
+        statusEl.style.color = isLight ? "#dc3545" : "#ff5555";
+      } else {
+        statusEl.style.color = isLight ? "#b45309" : "#f1fa8c";
+      }
+    }
+
+    function applyThemeUI() {
+      const isLight = document.body.classList.contains("light-mode");
+      const toggleBtn = document.getElementById("theme-toggle-btn");
+      if (toggleBtn) {
+        toggleBtn.textContent = isLight ? "🌙 Dark Mode" : "☀️ Light Mode";
+      }
+      editor.setOption("theme", isLight ? "default" : "dracula");
+
+      const statusEl = document.getElementById("status");
+      if (statusEl) {
+        const state = statusEl.dataset.state || "loading";
+        updateStatusColor(statusEl, state);
+      }
+    }
+
+    function isEssentialsMode() {
+      return document.body.classList.contains("essentials-mode");
+    }
+
+    function applyIdeModeUI() {
+      const essentials = isEssentialsMode();
+      const modeBtn = document.getElementById("mode-toggle-btn");
+      if (modeBtn) {
+        modeBtn.textContent = essentials ? "🛠️ Full Tools" : "🎯 Essentials Mode";
+        modeBtn.title = essentials
+          ? "Switch to Full Tools (Breakpoints, Replace, Variables, Copy/Clear)"
+          : "Switch to Essentials Mode (Clean student workspace)";
+      }
+
+      editor.setOption("gutters", essentials
+        ? ["CodeMirror-linenumbers"]
+        : ["CodeMirror-linenumbers", "breakpoints"]
+      );
+
+      if (essentials) {
+        projectBreakpoints = {};
+        restoreBreakpointsInEditor();
+        const tc = document.getElementById("trace-container");
+        if (tc) tc.style.display = "none";
+      } else {
+        restoreBreakpointsInEditor();
+      }
+
+      editor.refresh();
+    }
+
+    function toggleIdeMode() {
+      document.body.classList.toggle("essentials-mode");
+      applyIdeModeUI();
+    }
+
+    function toggleTheme() {
+      document.body.classList.toggle("light-mode");
+      applyThemeUI();
+    }
+
+    applyThemeUI();
+    applyIdeModeUI();
+
+    editor.on("beforeChange", function(cm, change) {
+      if (activeFile.toLowerCase().endsWith(".java") && change.text && change.text.some(line => line.includes("\t"))) {
+        const normalizedLines = change.text.map(line => line.replace(/\t/g, "    "));
+        change.update(change.from, change.to, normalizedLines, change.origin);
+      }
+    });
+
+    function changeFontSize(target, delta) {
+      if (target === 'editor') {
+        editorFontSize = Math.max(8, Math.min(40, editorFontSize + delta));
+        const cmElement = editor.getWrapperElement();
+        cmElement.style.fontSize = editorFontSize + 'px';
+        editor.refresh();
+      } else if (target === 'output') {
+        outputFontSize = Math.max(8, Math.min(40, outputFontSize + delta));
+        const outputDiv = document.getElementById('output');
+        outputDiv.style.fontSize = outputFontSize + 'px';
+      }
+    }
+
+    editor.on("inputRead", function(cm, change) {
+      if (change.text[0] && change.text[0].match(/[a-zA-Z]/)) {
+        cm.showHint({completeSingle: false});
       }
     });
 
@@ -579,7 +1645,11 @@
     try {
       const container = document.getElementById("embedded-projects");
       projects = JSON.parse(container.textContent);
-      
+      // Collapse all folders upon opening
+      Object.keys(projects).forEach(projName => {
+        collapsedFolders[projName] = true;
+      });
+
       const firstProj = Object.keys(projects)[0];
       if (firstProj) {
         activeProject = firstProj;
@@ -589,6 +1659,10 @@
       projects = { "DefaultProject": { "Main.java": "public class Main {\n    public static void main(String[] args) {\n        System.out.println(\"Hello World\");\n    }\n}" } };
       activeProject = "DefaultProject";
       activeFile = "Main.java";
+    }
+
+    function isImageFileName(name) {
+      return /\.(png|jpg|jpeg|gif|bmp|webp)$/i.test(name || "");
     }
 
     function createNewFolder() {
@@ -606,7 +1680,7 @@
       activeProject = cleanName;
       activeFile = "Main.java";
 
-      editor.setValue(projects[activeProject][activeFile]);
+      displayActiveFileInEditor();
       renderSidebar();
       updateHeader();
       updateRunButtonState();
@@ -619,7 +1693,10 @@
       if (!fileName) return;
 
       fileName = fileName.trim();
-      
+      if (!fileName.includes(".")) {
+        fileName += ".java";
+      }
+
       if (projects[targetProject][fileName] !== undefined) {
         return alert("File already exists.");
       }
@@ -635,46 +1712,169 @@
       switchFile(targetProject, fileName);
     }
 
-    function renameFolder(oldName) {
-      const newName = prompt(`Rename folder '${oldName}' to:`, oldName);
-      if (!newName || newName.trim() === oldName) return;
-
-      const cleanName = newName.trim().replace(/[^a-zA-Z0-9_\-]/g, "");
-      if (!cleanName || projects[cleanName]) return alert("Invalid or existing folder name.");
-
-      if (projects[activeProject] && projects[activeProject][activeFile] !== undefined) {
-        projects[activeProject][activeFile] = editor.getValue();
+    function triggerFileUpload() {
+      if (!projects[activeProject]) {
+        alert("Please select or create a folder first.");
+        return;
       }
-
-      projects[cleanName] = projects[oldName];
-      delete projects[oldName];
-
-      if (activeProject === oldName) activeProject = cleanName;
-
-      renderSidebar();
-      updateHeader();
-      updateRunButtonState();
+      const input = document.getElementById("file-upload-input");
+      if (input) {
+        input.value = "";
+        input.click();
+      }
     }
 
-    function renameFile(projectName, oldFileName) {
-      let newFileName = prompt(`Rename '${oldFileName}' to:`, oldFileName);
-      if (!newFileName || newFileName.trim() === oldFileName) return;
+    async function handleFileUpload(event) {
+      const files = event.target.files;
+      if (!files || files.length === 0) return;
 
-      newFileName = newFileName.trim();
+      for (const file of Array.from(files)) {
+        const fileName = file.name;
 
-      if (projects[projectName][newFileName] !== undefined) return alert("File already exists.");
+        if (fileName.toLowerCase().endsWith(".zip") && window.JSZip) {
+          try {
+            const zip = await JSZip.loadAsync(file);
+            let baseFolderName = fileName.replace(/\.zip$/i, "").replace(/[^a-zA-Z0-9_\-]/g, "_") || "ImportedProject";
+            let folderName = baseFolderName;
+            let counter = 2;
+            while (projects[folderName]) {
+              folderName = `${baseFolderName}_${counter}`;
+              counter += 1;
+            }
 
-      if (projectName === activeProject && oldFileName === activeFile) {
-        projects[activeProject][oldFileName] = editor.getValue();
+            const importedFiles = {};
+            const zipEntries = Object.values(zip.files).filter((entry) => !entry.dir);
+            for (const entry of zipEntries) {
+              const shortName = entry.name.split("/").pop();
+              if (!shortName || shortName.startsWith(".")) continue;
+              if (isImageFileName(shortName)) {
+                const b64 = await entry.async("base64");
+                const ext = shortName.toLowerCase().split(".").pop();
+                const mime = (ext === "jpg" || ext === "jpeg") ? "image/jpeg" : (ext === "gif" ? "image/gif" : "image/png");
+                importedFiles[shortName] = `data:${mime};base64,${b64}`;
+              } else {
+                importedFiles[shortName] = await entry.async("string");
+              }
+            }
+
+            if (Object.keys(importedFiles).length > 0) {
+              projects[folderName] = importedFiles;
+              collapsedFolders[folderName] = false;
+              const firstFile = importedFiles["Main.java"] ? "Main.java" : Object.keys(importedFiles)[0];
+              switchFile(folderName, firstFile);
+            }
+          } catch (err) {
+            alert("Could not extract ZIP file: " + err.message);
+          }
+          continue;
+        }
+
+        if (!projects[activeProject]) {
+          alert("Please select or create a folder first.");
+          return;
+        }
+
+        const targetProject = activeProject;
+        collapsedFolders[targetProject] = false;
+
+        await new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            projects[targetProject][fileName] = e.target.result;
+            switchFile(targetProject, fileName);
+            resolve();
+          };
+          if (isImageFileName(fileName)) {
+            reader.readAsDataURL(file);
+          } else {
+            reader.readAsText(file);
+          }
+        });
+      }
+    }
+
+    async function downloadFolderAsZip(projName) {
+      if (!projects[projName]) return;
+      if (projName === activeProject && projects[activeProject][activeFile] !== undefined && !isImageFileName(activeFile)) {
+        projects[activeProject][activeFile] = editor.getValue();
+      }
+      if (!window.JSZip) {
+        alert("ZIP library still loading. Please try again in a moment.");
+        return;
+      }
+      const zip = new JSZip();
+      for (const [fname, content] of Object.entries(projects[projName])) {
+        if (isImageFileName(fname) && typeof content === "string" && content.startsWith("data:image/")) {
+          const b64 = content.split(",")[1] || "";
+          zip.file(fname, b64, { base64: true });
+        } else {
+          zip.file(fname, content);
+        }
+      }
+      const blob = await zip.generateAsync({ type: "blob" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${projName}.zip`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(a.href);
+    }
+
+    function downloadSingleFile(projName, fileName) {
+      if (!projects[projName] || projects[projName][fileName] === undefined) return;
+      if (projName === activeProject && fileName === activeFile && !isImageFileName(fileName)) {
+        projects[projName][fileName] = editor.getValue();
+      }
+      const content = projects[projName][fileName];
+      const a = document.createElement("a");
+      if (isImageFileName(fileName) && typeof content === "string" && content.startsWith("data:image/")) {
+        a.href = content;
+      } else {
+        const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+        a.href = URL.createObjectURL(blob);
+      }
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+
+    function renameFolder(oldName) {
+      const n = prompt('New folder name:', oldName);
+      if (!n || !n.trim() || n === oldName) return;
+      const cleanName = n.trim();
+      if (projects[cleanName]) return alert('Already exists');
+
+      const updatedProjects = {};
+      for (const [k, v] of Object.entries(projects)) {
+        updatedProjects[k === oldName ? cleanName : k] = v;
+      }
+      projects = updatedProjects;
+
+      if (collapsedFolders[oldName] !== undefined) {
+        collapsedFolders[cleanName] = collapsedFolders[oldName];
+        delete collapsedFolders[oldName];
       }
 
-      projects[projectName][newFileName] = projects[projectName][oldFileName];
-      delete projects[projectName][oldFileName];
+      if (activeProject === oldName) activeProject = cleanName;
+      renderSidebar();
+      updateHeader();
+    }
 
-      if (projectName === activeProject && activeFile === oldFileName) {
-        activeFile = newFileName;
+    function renameFile(folder, oldName) {
+      const n = prompt('New file name:', oldName);
+      if (!n || !n.trim() || n === oldName) return;
+      const cleanName = n.trim();
+      if (projects[folder][cleanName] !== undefined) return alert('Already exists');
+
+      const updatedFiles = {};
+      for (const [k, v] of Object.entries(projects[folder])) {
+        updatedFiles[k === oldName ? cleanName : k] = v;
       }
+      projects[folder] = updatedFiles;
 
+      if (activeProject === folder && activeFile === oldName) activeFile = cleanName;
       renderSidebar();
       updateHeader();
       updateRunButtonState();
@@ -684,15 +1884,17 @@
       if (!confirm(`Delete folder '${projName}' and all files?`)) return;
 
       delete projects[projName];
+      delete collapsedFolders[projName];
       const remainingProjects = Object.keys(projects);
       if (remainingProjects.length > 0) {
         activeProject = remainingProjects[0];
         activeFile = Object.keys(projects[activeProject])[0] || "";
-        editor.setValue(projects[activeProject][activeFile] || "");
+        displayActiveFileInEditor();
       } else {
         activeProject = "";
         activeFile = "";
         editor.setValue("// No active Java projects.");
+        editor.clearHistory();
       }
 
       renderSidebar();
@@ -709,10 +1911,11 @@
         const remainingFiles = Object.keys(projects[projectName]);
         if (remainingFiles.length > 0) {
           activeFile = remainingFiles[0];
-          editor.setValue(projects[activeProject][activeFile]);
+          displayActiveFileInEditor();
         } else {
           activeFile = "";
           editor.setValue("// No files in this package.");
+          editor.clearHistory();
         }
       }
 
@@ -726,6 +1929,7 @@
       e.stopPropagation();
 
       const menu = document.getElementById("context-menu");
+      const ctxDownload = document.getElementById("ctx-download");
       const ctxRename = document.getElementById("ctx-rename");
       const ctxDelete = document.getElementById("ctx-delete");
 
@@ -734,9 +1938,13 @@
       menu.style.display = "flex";
 
       if (type === "folder") {
+        ctxDownload.textContent = "⬇️ Download Project (.zip)";
+        ctxDownload.onclick = () => { downloadFolderAsZip(projName); hideContextMenu(); };
         ctxRename.onclick = () => { renameFolder(projName); hideContextMenu(); };
         ctxDelete.onclick = () => { deleteFolder(projName); hideContextMenu(); };
       } else if (type === "file") {
+        ctxDownload.textContent = "⬇️ Download File";
+        ctxDownload.onclick = () => { downloadSingleFile(projName, fileName); hideContextMenu(); };
         ctxRename.onclick = () => { renameFile(projName, fileName); hideContextMenu(); };
         ctxDelete.onclick = () => { deleteFile(projName, fileName); hideContextMenu(); };
       }
@@ -751,6 +1959,25 @@
       renderSidebar();
     }
 
+    let draggedFolderName = null;
+
+    function reorderFolders(sourceName, targetName, insertAfter) {
+      if (!sourceName || !targetName || sourceName === targetName) return;
+      const entries = Object.entries(projects);
+      const sourceIndex = entries.findIndex(([k]) => k === sourceName);
+      if (sourceIndex === -1) return;
+
+      const [movedEntry] = entries.splice(sourceIndex, 1);
+      let targetIndex = entries.findIndex(([k]) => k === targetName);
+      if (targetIndex === -1) return;
+
+      if (insertAfter) targetIndex += 1;
+      entries.splice(targetIndex, 0, movedEntry);
+
+      projects = Object.fromEntries(entries);
+      renderSidebar();
+    }
+
     function renderSidebar() {
       const treeContainer = document.getElementById("sidebar-tree");
       treeContainer.innerHTML = "";
@@ -758,13 +1985,54 @@
       for (const [projName, files] of Object.entries(projects)) {
         const folderDiv = document.createElement("div");
         folderDiv.className = "folder-group";
+        folderDiv.dataset.projectName = projName;
 
         const isCollapsed = !!collapsedFolders[projName];
         const arrow = isCollapsed ? "▶" : "▼";
 
         const folderHeader = document.createElement("div");
         folderHeader.className = "folder-header";
-        
+        folderHeader.draggable = true;
+
+        folderHeader.addEventListener("dragstart", (e) => {
+          draggedFolderName = projName;
+          folderDiv.classList.add("dragging");
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", projName);
+        });
+
+        folderHeader.addEventListener("dragend", () => {
+          draggedFolderName = null;
+          document.querySelectorAll(".folder-group").forEach((el) => {
+            el.classList.remove("dragging", "drag-over-top", "drag-over-bottom");
+          });
+        });
+
+        folderDiv.addEventListener("dragover", (e) => {
+          if (!draggedFolderName || draggedFolderName === projName) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+          const rect = folderDiv.getBoundingClientRect();
+          const isBelowMid = (e.clientY - rect.top) > (rect.height / 2);
+          folderDiv.classList.toggle("drag-over-top", !isBelowMid);
+          folderDiv.classList.toggle("drag-over-bottom", isBelowMid);
+        });
+
+        folderDiv.addEventListener("dragleave", (e) => {
+          if (!folderDiv.contains(e.relatedTarget)) {
+            folderDiv.classList.remove("drag-over-top", "drag-over-bottom");
+          }
+        });
+
+        folderDiv.addEventListener("drop", (e) => {
+          e.preventDefault();
+          const insertAfter = folderDiv.classList.contains("drag-over-bottom");
+          folderDiv.classList.remove("drag-over-top", "drag-over-bottom");
+          if (draggedFolderName && draggedFolderName !== projName) {
+            reorderFolders(draggedFolderName, projName, insertAfter);
+          }
+        });
+
         folderHeader.innerHTML = `
           <span class="folder-label">
             <span class="folder-icon">${arrow}</span> 📦 ${projName}
@@ -780,7 +2048,7 @@
 
         const actionsDiv = folderHeader.querySelector(".item-actions");
         const [renameBtn, addBtn] = actionsDiv.querySelectorAll(".action-btn");
-        
+
         renameBtn.onclick = (e) => { e.stopPropagation(); renameFolder(projName); };
         addBtn.onclick = (e) => { e.stopPropagation(); createNewFile(projName); };
 
@@ -796,7 +2064,7 @@
             fileItem.classList.add("active");
           }
 
-          const icon = fileName.endsWith(".java") ? "☕" : "📄";
+          const icon = fileName.endsWith(".java") ? "☕" : (isImageFileName(fileName) ? "🖼️" : "📄");
 
           fileItem.innerHTML = `
             <span class="file-label">${icon} ${fileName}</span>
@@ -823,14 +2091,46 @@
       }
     }
 
+    function displayActiveFileInEditor() {
+      const cmWrapper = editor.getWrapperElement();
+      const previewPane = document.getElementById("image-preview-pane");
+      const previewImg = document.getElementById("explorer-image-preview");
+      const previewInfo = document.getElementById("explorer-image-info");
+
+      const content = (projects[activeProject] && projects[activeProject][activeFile]) || "";
+      if (isImageFileName(activeFile) && content.startsWith("data:image/")) {
+        if (cmWrapper) cmWrapper.style.display = "none";
+        if (previewPane) previewPane.style.display = "flex";
+        if (previewImg) {
+          previewImg.src = content;
+          previewImg.onload = () => {
+            if (previewInfo) {
+              previewInfo.textContent = `${activeFile} (${previewImg.naturalWidth} × ${previewImg.naturalHeight} px)`;
+            }
+          };
+        }
+      } else {
+        if (previewPane) previewPane.style.display = "none";
+        if (cmWrapper) cmWrapper.style.display = "";
+        const normalized = activeFile.toLowerCase().endsWith(".java") ? normalizeJavaIndentation(content) : content;
+        if (projects[activeProject] && projects[activeProject][activeFile] !== undefined) {
+          projects[activeProject][activeFile] = normalized;
+        }
+        editor.setValue(normalized);
+        editor.clearHistory();
+        restoreBreakpointsInEditor();
+        editor.refresh();
+      }
+    }
+
     if (projects[activeProject] && projects[activeProject][activeFile]) {
-      editor.setValue(projects[activeProject][activeFile]);
+      displayActiveFileInEditor();
     }
     renderSidebar();
     updateHeader();
 
     editor.on("change", () => {
-      if (projects[activeProject] && projects[activeProject][activeFile] !== undefined) {
+      if (projects[activeProject] && projects[activeProject][activeFile] !== undefined && !isImageFileName(activeFile)) {
         projects[activeProject][activeFile] = editor.getValue();
       }
     });
@@ -845,14 +2145,14 @@
     }
 
     function switchFile(projectName, fileName) {
-      if (projects[activeProject] && projects[activeProject][activeFile] !== undefined) {
+      if (projects[activeProject] && projects[activeProject][activeFile] !== undefined && !isImageFileName(activeFile)) {
         projects[activeProject][activeFile] = editor.getValue();
       }
 
       activeProject = projectName;
       activeFile = fileName;
 
-      editor.setValue(projects[activeProject][activeFile] || "");
+      displayActiveFileInEditor();
       renderSidebar();
       updateHeader();
       updateRunButtonState();
@@ -865,161 +2165,613 @@
     }
 
     function initEngine() {
-      // Add Java Math angle conversion polyfills
       Math.toRadians = Math.toRadians || function(degrees) { return degrees * (Math.PI / 180); };
       Math.toDegrees = Math.toDegrees || function(radians) { return radians * (180 / Math.PI); };
       isJavaReady = true;
-      document.getElementById("status").innerText = "Java Engine Ready";
-      document.getElementById("status").style.color = "#50fa7b";
-      document.getElementById("output").textContent = "Java Environment Ready. Click ▶ Run Main to execute.";
+      const statusEl = document.getElementById("status");
+      statusEl.innerText = "Java Engine Ready (AP CSA)";
+      statusEl.dataset.state = "ready";
+      updateStatusColor(statusEl, "ready");
+      document.getElementById("output").textContent = "Java Environment Ready (AP CSA Libraries Loaded). Click ▶ Run Main to execute.";
       updateRunButtonState();
     }
 
+    // --- AP CSA Transpiler & Runtime Helpers ---
+    function transpileJavaToJS(currentFiles, activeFileName, instrumentDebug) {
+      const javaFiles = Object.keys(currentFiles).filter(f => f.endsWith(".java"));
+      // Put activeFile last so dependent helper classes are declared first, or sort base classes before subclasses
+      const orderedFiles = [...javaFiles].sort((a, b) => {
+        const aCode = currentFiles[a];
+        const bCode = currentFiles[b];
+        const aExtends = /\bclass\s+\w+\s+extends\s+\w+/.test(aCode);
+        const bExtends = /\bclass\s+\w+\s+extends\s+\w+/.test(bCode);
+        if (aExtends !== bExtends) return aExtends ? 1 : -1;
+        if (a === activeFileName) return 1;
+        if (b === activeFileName) return -1;
+        return 0;
+      });
 
+      // Semicolon & brace check per file
+      for (const fname of orderedFiles) {
+        const lines = currentFiles[fname].split("\n");
+        let inBlockComment = false;
+        for (let i = 0; i < lines.length; i++) {
+          let line = lines[i];
+          if (inBlockComment) {
+            const endIdx = line.indexOf("*/");
+            if (endIdx === -1) continue;
+            line = line.slice(endIdx + 2);
+            inBlockComment = false;
+          }
+          line = line.replace(/\/\*[\s\S]*?\*\//g, "");
+          const startIdx = line.indexOf("/*");
+          if (startIdx !== -1) {
+            line = line.slice(0, startIdx);
+            inBlockComment = true;
+          }
+          line = line.replace(/\/\/.*$/, "").trim();
 
+          if (
+            !line ||
+            line.startsWith("@") ||
+            line.endsWith("{") ||
+            line.endsWith("}") ||
+            line.endsWith(",") ||
+            /^(public|private|protected|class|interface|enum|if|else|for|while|try|catch|finally)\b/.test(line)
+          ) {
+            continue;
+          }
 
-async function runCode() {
+          if (!line.endsWith(";")) {
+            throw new SyntaxError(`Missing semicolon ';' in ${fname} at line ${i + 1}:\n  "${lines[i].trim()}"`);
+          }
+        }
+      }
+
+      const classNameSet = new Set(orderedFiles.map(f => f.replace(".java", "")));
+      for (const fname of orderedFiles) {
+        const classDeclRe = /\bclass\s+([A-Za-z_][A-Za-z0-9_]*)\b/g;
+        let cmMatch;
+        while ((cmMatch = classDeclRe.exec(currentFiles[fname])) !== null) {
+          classNameSet.add(cmMatch[1]);
+        }
+      }
+      const classNames = Array.from(classNameSet);
+
+      // Collect declared int variables & int-returning methods to handle AP CSA integer division accurately
+      const intVars = new Set();
+      const allSourceCombined = orderedFiles.map(f => currentFiles[f]).join("\n");
+      let m;
+      const intDeclRe = /\b(?:int|long|short|byte)\s+([a-zA-Z_][a-zA-Z0-9_]*)\b/g;
+      while ((m = intDeclRe.exec(allSourceCombined)) !== null) {
+        intVars.add(m[1]);
+      }
+
+      // Instrument activeFile lines for breakpoints & step debugging if enabled
+      let sourceChunks = [];
+      for (const fname of orderedFiles) {
+        let code = currentFiles[fname];
+        if (instrumentDebug && fname === activeFileName) {
+          const lines = code.split("\n");
+          let inMain = false;
+          let mainBraceDepth = 0;
+          const instrumentedLines = [];
+          for (let i = 0; i < lines.length; i++) {
+            const raw = lines[i];
+            const trimmed = raw.replace(/\/\/.*$/, "").trim();
+            if (/static\s+void\s+main\s*\(/.test(trimmed)) {
+              inMain = true;
+            }
+            if (inMain) {
+              const opens = (trimmed.match(/\{/g) || []).length;
+              const closes = (trimmed.match(/\}/g) || []).length;
+              if (
+                mainBraceDepth >= 1 &&
+                trimmed &&
+                !trimmed.startsWith("//") &&
+                !trimmed.startsWith("/*") &&
+                !trimmed.startsWith("*") &&
+                trimmed !== "{" &&
+                trimmed !== "}" &&
+                !/^else\b/.test(trimmed) &&
+                !/^catch\b/.test(trimmed) &&
+                !/^finally\b/.test(trimmed)
+              ) {
+                instrumentedLines.push(`await _debugCheck(${i + 1}, () => _captureScope({ ${Array.from(intVars).concat(['args']).map(v => `${v}: typeof ${v} !== "undefined" ? ${v} : undefined`).join(', ')} }));`);
+              }
+              mainBraceDepth += opens - closes;
+              if (mainBraceDepth <= 0 && opens + closes > 0) {
+                inMain = false;
+              }
+            }
+            instrumentedLines.push(raw);
+          }
+          code = instrumentedLines.join("\n");
+        }
+        sourceChunks.push(code);
+      }
+
+      let jsExecutable = sourceChunks.join("\n\n");
+
+      // Preserve string literals before regex replacements so strings aren't altered
+      const stringLiterals = [];
+      jsExecutable = jsExecutable.replace(/"(?:\\.|[^"\\])*"/g, (strMatch) => {
+        const token = `__STR_LIT_${stringLiterals.length}__`;
+        stringLiterals.push(strMatch);
+        return token;
+      });
+
+      // Strip comments
+      jsExecutable = jsExecutable.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+
+      // Strip annotations (@Override) and imports/packages
+      jsExecutable = jsExecutable
+        .replace(/@Override\b/g, "")
+        .replace(/import\s+[a-zA-Z0-9_.*]+;/g, "")
+        .replace(/package\s+[a-zA-Z0-9_.]+;/g, "");
+
+      // Strip field declarations inside classes (private String name; etc.) while keeping static constants
+      jsExecutable = jsExecutable.replace(
+        /^\s*(?:public|private|protected)\s+(?!static\b|class\b|interface\b|enum\b)(?:final\s+)?(?:int|double|float|long|short|byte|boolean|char|String|ArrayList(?:<[^>]+>)?|List(?:<[^>]+>)?|[A-Z][a-zA-Z0-9_]*)(?:\[\])*\s+[a-zA-Z0-9_,\s=]+;/gm,
+        (fieldLine) => {
+          // Convert static fields if any, otherwise remove bare instance field declarations (initialized in constructor)
+          return "";
+        }
+      );
+
+      // Convert static final constants in classes (e.g., public static final int MAX = 10;)
+      jsExecutable = jsExecutable.replace(
+        /(?:public|private|protected)?\s*static\s+(?:final\s+)?(?:int|double|float|long|boolean|String)\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*([^;]+);/g,
+        "static $1 = $2;"
+      );
+
+      // System.out & telemetry
+      jsExecutable = jsExecutable
+        .replace(/telemetry\.addData\(([^,]+),\s*([^)]+)\);/g, "javaTelemetry($1, $2);")
+        .replace(/System\.out\.println\(\s*\);/g, "await javaLog('');")
+        .replace(/System\.out\.println\((.*?)\);/g, "await javaLog($1);")
+        .replace(/System\.out\.print\((.*?)\);/g, "await javaLogNoNL($1);");
+
+      // AP CSA ArrayList & List instantiation
+      jsExecutable = jsExecutable
+        .replace(/\b(?:ArrayList|List)\s*<[^>]*>\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*new\s+ArrayList\s*(?:<[^>]*>)?\s*\(\s*\)\s*;/g, "let $1 = new ArrayList();")
+        .replace(/\bnew\s+ArrayList\s*(?:<[^>]*>)?\s*\(\s*\)/g, "new ArrayList()");
+
+      // AP CSA 2D Arrays & 1D Arrays
+      // 2D array literal: int[][] grid = { {1, 2}, {3, 4} };
+      jsExecutable = jsExecutable.replace(
+        /(?:int|double|float|long|short|byte|String|boolean|char|[A-Z][a-zA-Z0-9_]*)\s*\[\s*\]\s*\[\s*\]\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*\{([\s\S]*?)\};/g,
+        (match, varName, body) => {
+          const jsArrayBody = body.replace(/\{/g, "[").replace(/\}/g, "]");
+          return `let ${varName} = [${jsArrayBody}];`;
+        }
+      );
+      // 2D array allocation: new int[rows][cols]
+      jsExecutable = jsExecutable.replace(
+        /new\s+(int|double|float|long|short|byte|boolean|char|String|[A-Z][a-zA-Z0-9_]*)\s*\[([^\]]+)\]\s*\[([^\]]+)\]/g,
+        (match, type, r, c) => {
+          const defVal = (type === "boolean") ? "false" : ((type === "String" || /^[A-Z]/.test(type)) ? "null" : "0");
+          return `Array.from({ length: ${r} }, () => new Array(${c}).fill(${defVal}))`;
+        }
+      );
+      // 1D array initializer: new int[]{1, 2, 3}
+      jsExecutable = jsExecutable.replace(/new\s+[a-zA-Z0-9_.]+\s*\[\s*\]\s*\{([^}]+)\}/g, "[$1]");
+      // 1D array allocation: new int[size]
+      jsExecutable = jsExecutable.replace(
+        /new\s+(int|double|float|long|short|byte|boolean|char|String|[A-Z][a-zA-Z0-9_]*)\s*\[([^\]]+)\]/g,
+        (match, type, size) => {
+          const defVal = (type === "boolean") ? "false" : ((type === "String" || /^[A-Z]/.test(type)) ? "null" : "0");
+          return `new Array(${size}).fill(${defVal})`;
+        }
+      );
+      // 1D array literal: int[] nums = {1, 2, 3}; or Color[] colors = {Color.RED, Color.BLUE};
+      jsExecutable = jsExecutable.replace(
+        /(?:int|double|float|long|short|byte|String|boolean|char|[A-Z][a-zA-Z0-9_]*)\s*\[\s*\]\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*\{([^}]+)\}/g,
+        "let $1 = [$2]"
+      );
+
+      // Arrays utility methods
+      jsExecutable = jsExecutable
+        .replace(/Arrays\.sort\(([^)]+)\)/g, "$1.sort((a, b) => a - b)")
+        .replace(/Arrays\.deepToString\(([^)]+)\)/g, "JSON.stringify($1)")
+        .replace(/Arrays\.toString\(([^)]+)\)/g, "JSON.stringify($1)");
+
+      // String methods (AP CSA Quick Reference)
+      jsExecutable = jsExecutable
+        .replace(/\.length\(\)/g, ".length")
+        .replace(/\.equals\(/g, " === (")
+        .replace(/\.compareTo\(([^)]+)\)/g, ".localeCompare($1)")
+        .replace(/\.contains\(/g, ".includes(");
+
+      // Integer & Double wrapper helpers
+      jsExecutable = jsExecutable
+        .replace(/\bnew\s+Integer\(([^)]+)\)/g, "Number($1)")
+        .replace(/\bnew\s+Double\(([^)]+)\)/g, "Number($1)")
+        .replace(/\.intValue\(\)/g, "")
+        .replace(/\.doubleValue\(\)/g, "");
+
+      // Catch blocks
+      jsExecutable = jsExecutable.replace(/catch\s*\(\s*[a-zA-Z0-9_.]+\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*\)/g, "catch ($1)");
+
+      // Type casting: (double) x or (int) x
+      jsExecutable = jsExecutable.replace(/\(\s*(int|long|short|byte|char)\s*\)\s*(\([^\)]+\)|[a-zA-Z0-9_.]+)/g, "Math.trunc($2)");
+      jsExecutable = jsExecutable.replace(/\(\s*(double|float)\s*\)\s*(\([^\)]+\)|[a-zA-Z0-9_.]+)/g, "Number($2)");
+
+      const customClasses = ["String", "Exception", "IOException", "Object", ...classNames].filter(Boolean).join("|");
+      if (customClasses) {
+        jsExecutable = jsExecutable.replace(new RegExp(`\\(\\s*(?:${customClasses})\\s*\\)\\s*`, "g"), "");
+      }
+
+      // AP CSA Integer Division: when both operands are integer literals or declared int variables
+      jsExecutable = jsExecutable.replace(
+        /(?<![a-zA-Z0-9_./])(\b\d+\b|\b[a-zA-Z_][a-zA-Z0-9_]*\b)\s*\/\s*(\b\d+\b|\b[a-zA-Z_][a-zA-Z0-9_]*\b)(?!\s*\.\d)/g,
+        (match, left, right) => {
+          const leftIsInt = /^\d+$/.test(left) || intVars.has(left);
+          const rightIsInt = /^\d+$/.test(right) || intVars.has(right);
+          if (leftIsInt && rightIsInt) {
+            return `Math.trunc(${left} / ${right})`;
+          }
+          return match;
+        }
+      );
+
+      // Access modifiers & main signature
+      jsExecutable = jsExecutable.replace(/\b(public|private|protected)\s+/g, "");
+      jsExecutable = jsExecutable.replace(/static\s+void\s+main\s*\(\s*String\s*\[\s*\]\s*args\s*\)/g, "static async main(args = [])");
+
+      // Constructors (supporting super(...) calls in subclasses)
+      classNames.forEach(className => {
+        const constructorRegex = new RegExp(`\\b${className}\\s*\\(([^)]*)\\)\\s*\\{`, "g");
+        jsExecutable = jsExecutable.replace(constructorRegex, (match, args) => {
+          const cleanedArgs = !args.trim() ? "" : args.split(',').map(arg => arg.trim().split(/\s+/).pop()).join(', ');
+          return `constructor(${cleanedArgs}) {`;
+        });
+      });
+
+      // Methods
+      const knownTypes = ["int", "double", "float", "long", "short", "byte", "boolean", "char", "String", "void", "Exception", "ArrayList", "List", ...classNames].join("|");
+      const methodSigRegex = new RegExp(`(?:static\\s+)?(?:${knownTypes})(?:<[^>]+>)?(?:\\[\\])*\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*\\(([^)]*)\\)\\s*\\{`, "g");
+
+      jsExecutable = jsExecutable.replace(methodSigRegex, (match, funcName, args) => {
+        const isStatic = match.includes("static ");
+        const staticKw = isStatic ? "static " : "";
+        const asyncKw = (funcName === "toString" || funcName === "equals") ? "" : "async ";
+        if (!args.trim()) return `${staticKw}${asyncKw}${funcName}() {`;
+
+        const cleanedArgs = args.split(',').map(arg => arg.trim().split(/\s+/).pop()).join(', ');
+        return `${staticKw}${asyncKw}${funcName}(${cleanedArgs}) {`;
+      });
+
+      // Enhanced for-each loops
+      jsExecutable = jsExecutable.replace(
+        /for\s*\(\s*(?:[a-zA-Z0-9_<>.,\s\[\]]+)\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*:\s*([^)]+)\)/g,
+        "for (let $1 of $2)"
+      );
+
+      // Convert Java lambda expressions: e -> { ... } or (e) -> expr into JS arrow functions
+      jsExecutable = jsExecutable.replace(/\(\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\)\s*->/g, "async ($1) =>");
+      jsExecutable = jsExecutable.replace(/(?<![a-zA-Z0-9_)])\b([a-zA-Z_][a-zA-Z0-9_]*)\s*->/g, "async ($1) =>");
+
+      // Local variable declarations (including 1D/2D arrays, generics, Graphics, Picture, and Swing-Lite types)
+      const varDeclTypes = [
+        "int", "String", "double", "boolean", "float", "long", "short", "byte", "char",
+        "File", "FileWriter", "PrintWriter", "Scanner", "Exception", "ArrayList", "List", "Integer", "Double",
+        "Color", "Picture", "Pixel", "BufferedImage", "Graphics", "Graphics2D",
+        "JFrame", "JPanel", "JLabel", "JButton", "JTextField", "JTextArea", "JCheckBox", "Component", "Container",
+        "FlowLayout", "GridLayout", "BorderLayout", "LayoutManager",
+        ...classNames
+      ].join("|");
+      const varDeclRegex = new RegExp(`(?<![a-zA-Z0-9_.])\\b(?:${varDeclTypes})(?:<[^>]+>)?(?:\\[\\])*\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*(=|;|,|\\))`, "g");
+
+      jsExecutable = jsExecutable.replace(varDeclRegex, (match, varName, operator) => {
+        if (operator === '=') return `let ${varName} =`;
+        if (operator === ';') return `let ${varName};`;
+        return `${varName}${operator}`;
+      });
+
+      // Scanner instantiation
+      jsExecutable = jsExecutable.replace(/new\s+Scanner\(\s*System\.in\s*\)/g, `new InteractiveScanner()`);
+      jsExecutable = jsExecutable.replace(/new\s+Scanner\(([^)]+)\)/g, (match, target) => {
+        if (target.trim() === "System.in") return match;
+        return `new VirtualScanner(${target})`;
+      });
+
+      // Await Scanner, StdDraw.pause, and JOptionPane calls
+      jsExecutable = jsExecutable
+        .replace(/([a-zA-Z_][a-zA-Z0-9_]*)\.nextInt\(\)/g, "await $1.nextInt()")
+        .replace(/([a-zA-Z_][a-zA-Z0-9_]*)\.nextDouble\(\)/g, "await $1.nextDouble()")
+        .replace(/([a-zA-Z_][a-zA-Z0-9_]*)\.nextLine\(\)/g, "await $1.nextLine()")
+        .replace(/([a-zA-Z_][a-zA-Z0-9_]*)\.next\(\)/g, "await $1.next()")
+        .replace(/StdDraw\.pause\(/g, "await StdDraw.pause(")
+        .replace(/JOptionPane\.showInputDialog\(/g, "await JOptionPane.showInputDialog(")
+        .replace(/JOptionPane\.showMessageDialog\(/g, "await JOptionPane.showMessageDialog(");
+
+      // Resolve unqualified intra-class method calls:
+      // - unqualified static method call foo() -> ClassName.foo()
+      // - unqualified instance method call bar() -> this.bar()
+      function resolveIntraClassCalls(code) {
+        const classHeaderRe = /\bclass\s+([A-Za-z_][A-Za-z0-9_]*)(?:\s+extends\s+[A-Za-z_][A-Za-z0-9_]*)?\s*\{/g;
+        let match;
+        const classSpans = [];
+        while ((match = classHeaderRe.exec(code)) !== null) {
+          const className = match[1];
+          const bodyStart = match.index + match[0].length;
+          let depth = 1;
+          let pos = bodyStart;
+          while (pos < code.length && depth > 0) {
+            if (code[pos] === "{") depth++;
+            else if (code[pos] === "}") depth--;
+            pos++;
+          }
+          if (depth === 0) {
+            classSpans.push({ className, bodyStart, bodyEnd: pos - 1 });
+          }
+        }
+
+        // Process from end to start so string index offsets stay valid
+        for (let i = classSpans.length - 1; i >= 0; i--) {
+          const { className, bodyStart, bodyEnd } = classSpans[i];
+          const body = code.slice(bodyStart, bodyEnd);
+
+          const staticMethods = new Set();
+          const instanceMethods = new Set();
+          const methodDeclRe = /(^|[\r\n;{}])\s*(static\s+)?async\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(/g;
+          let mm;
+          while ((mm = methodDeclRe.exec(body)) !== null) {
+            const isStatic = Boolean(mm[2]);
+            const mName = mm[3];
+            if (mName === "main" || mName === "constructor") continue;
+            if (isStatic) staticMethods.add(mName);
+            else instanceMethods.add(mName);
+          }
+
+          if (staticMethods.size === 0 && instanceMethods.size === 0) continue;
+
+          const allClassMethods = new Set([...staticMethods, ...instanceMethods]);
+          const methodPattern = Array.from(allClassMethods).join("|");
+          // Match unqualified calls: not preceded by '.', 'async ', 'new ', 'function '
+          const callRe = new RegExp(
+            `(?<![a-zA-Z0-9_.])(?<!async\\s)(?<!new\\s)(?<!function\\s)\\b(${methodPattern})\\s*\\(`,
+            "g"
+          );
+
+          const updatedBody = body.replace(callRe, (fullMatch, mName) => {
+            if (staticMethods.has(mName)) {
+              return `${className}.${mName}(`;
+            }
+            return `this.${mName}(`;
+          });
+
+          code = code.slice(0, bodyStart) + updatedBody + code.slice(bodyEnd);
+        }
+        return code;
+      }
+      jsExecutable = resolveIntraClassCalls(jsExecutable);
+
+      // Inject cooperative yield into while and for loops so infinite loops can be stopped with ⏹ Stop
+      jsExecutable = jsExecutable.replace(
+        /\b(while\s*\([^)]+\)\s*\{|for\s*\([^{]+\)\s*\{)/g,
+        "$1 await _loopYield();"
+      );
+
+      // Wrap custom class method calls with await (excluding toString, equals, super, and built-in libraries)
+      function wrapJavaMethodCalls(code) {
+        const skipPrefixes = [
+          "System.out.", "Math.", "Integer.", "Double.", "Boolean.", "Arrays.", "JSON.", "Array.",
+          "StdDraw.", "Color.", "ImageIO.", "JOptionPane."
+        ];
+        const skipMethods = [
+          "nextInt", "nextDouble", "nextLine", "next", "hasNext", "hasNextInt", "hasNextDouble", "hasNextLine",
+          "close", "write", "print", "println", "addData",
+          "sort", "includes", "push", "shift", "join", "split", "trim", "filter", "fill", "pop",
+          "substring", "indexOf", "localeCompare", "toString", "equals",
+          "add", "get", "set", "remove", "size", "isEmpty", "clear",
+          "abs", "pow", "sqrt", "random", "max", "min", "parseInt", "parseDouble", "trunc",
+          "getRed", "getGreen", "getBlue", "setRed", "setGreen", "setBlue", "setColor", "getColor",
+          "getWidth", "getHeight", "getPixel", "getPixels2D", "set", "get", "getRGB", "setRGB", "save", "show",
+          "setLayout", "setTitle", "setSize", "setDefaultCloseOperation", "setText", "getText",
+          "isSelected", "setSelected", "addActionListener", "setVisible", "pack", "repaint"
+        ];
+        return code.replace(/(?<!await\s)(?<!new\s)\b([a-zA-Z_][a-zA-Z0-9_]*)\.([a-zA-Z_][a-zA-Z0-9_]*)\s*\(/g, (match, obj, method) => {
+          if (obj === "super" || skipPrefixes.some(p => (obj + ".").startsWith(p)) || skipMethods.includes(method)) {
+            return match;
+          }
+          return `await ${obj}.${method}(`;
+        });
+      }
+      jsExecutable = wrapJavaMethodCalls(jsExecutable);
+
+      // Restore string literals
+      jsExecutable = jsExecutable.replace(/__STR_LIT_(\d+)__/g, (_, idx) => stringLiterals[Number(idx)]);
+
+      // Collect all declared variable names for post-run Variable Watcher snapshot
+      const allVarsForSnapshot = new Set();
+      const letRe = /\blet\s+([a-zA-Z_][a-zA-Z0-9_]*)\b/g;
+      while ((m = letRe.exec(jsExecutable)) !== null) {
+        allVarsForSnapshot.add(m[1]);
+      }
+
+      return { jsExecutable, trackedVars: Array.from(allVarsForSnapshot) };
+    }
+
+    async function runCode() {
       const outputDiv = document.getElementById("output");
       outputDiv.textContent = "";
       pendingPrompt = "";
+      resetVisualOutputPane();
+      switchOutputTab("console");
+      window.__javaExecState.stopRequested = false;
+      window.__debugState.paused = false;
+      window.__debugState.stepMode = false;
+      window.__debugState.resumeResolver = null;
+      clearDebugHighlight();
+      setDebugControlsVisible(false);
+      isCodeRunning = true;
+      updateRunButtonState();
 
-      if (projects[activeProject] && projects[activeProject][activeFile] !== undefined) {
+      if (projects[activeProject] && projects[activeProject][activeFile] !== undefined && !isImageFileName(activeFile)) {
         projects[activeProject][activeFile] = editor.getValue();
       }
 
       const currentFiles = projects[activeProject];
-      
+
       try {
+        for (const fname of Object.keys(currentFiles)) {
+          if (fname.endsWith(".java")) {
+            const cName = fname.replace(".java", "");
+            if (window[cName]) delete window[cName];
+          }
+        }
+
         appendOutput("Executing " + activeProject + " / " + activeFile + "...\n");
         appendOutput("--------------------------------------------------\n");
 
-        // --- SEMICOLON VALIDATION STEP ---
-        const javaFiles = Object.keys(currentFiles).filter(f => f.endsWith(".java"));
-        for (const fname of javaFiles) {
-          const lines = currentFiles[fname].split("\n");
-          for (let i = 0; i < lines.length; i++) {
-            // Strip single-line comments and trim white spaces
-            let line = lines[i].replace(/\/\/.*$/, "").trim();
+        const targetClassName = activeFile.replace(".java", "");
+        const hasBreakpoints = (!isEssentialsMode()) && (getActiveBreakpointSet().size > 0);
+        const { jsExecutable, trackedVars } = transpileJavaToJS(currentFiles, activeFile, hasBreakpoints);
 
-            // Skip empty lines, block comments, structural braces, package, imports, or class/method headers
-            if (
-              !line || 
-              line.startsWith("/*") || 
-              line.startsWith("*") || 
-              line.endsWith("{") || 
-              line.endsWith("}") || 
-              /^(public|private|protected|class|interface|enum|if|else|for|while|try|catch|finally)\b/.test(line)
-            ) {
-              continue;
+        const fsMockHeader = `
+          let _loopCounter = 0;
+          async function _loopYield() {
+            if (window.__javaExecState && window.__javaExecState.stopRequested) {
+              throw new Error("Program stopped by user.");
             }
-
-            // Throw syntax error if line does not end with a semicolon
-            if (!line.endsWith(";")) {
-              throw new SyntaxError(`Missing semicolon ';' in ${fname} at line ${i + 1}:\n  "${lines[i].trim()}"`);
+            if ((++_loopCounter & 2047) === 0) {
+              await new Promise(r => setTimeout(r, 0));
             }
           }
-        }
-        // ----------------------------------
+          function _formatJavaVal(v) {
+            if (v === null) return "null";
+            if (v === undefined) return "undefined";
+            if (v instanceof ArrayList) return v.toString();
+            if (Array.isArray(v)) return JSON.stringify(v);
+            if (typeof v === "string") return '"' + v + '"';
+            if (typeof v === "object" && typeof v.toString === "function" && v.toString !== Object.prototype.toString) {
+              return v.toString();
+            }
+            return String(v);
+          }
+          function _inferJavaType(v) {
+            if (v === null) return "null";
+            if (v instanceof ArrayList) return "ArrayList";
+            if (v instanceof InteractiveScanner || v instanceof VirtualScanner) return "Scanner";
+            if (v instanceof File) return "File";
+            if (v instanceof PrintWriter) return "PrintWriter";
+            if (Array.isArray(v)) {
+              if (v.length > 0 && Array.isArray(v[0])) return "2D Array [" + v.length + "][" + v[0].length + "]";
+              return "Array [" + v.length + "]";
+            }
+            if (typeof v === "number") return Number.isInteger(v) ? "int" : "double";
+            if (typeof v === "boolean") return "boolean";
+            if (typeof v === "string") return "String";
+            if (typeof v === "object" && v.constructor) return v.constructor.name;
+            return typeof v;
+          }
+          function _captureScope(scopeObj) {
+            const rows = [];
+            for (const [k, v] of Object.entries(scopeObj)) {
+              if (v === undefined || typeof v === "function") continue;
+              rows.push({ name: k, type: _inferJavaType(v), value: _formatJavaVal(v) });
+            }
+            return rows;
+          }
+          async function _debugCheck(lineNum, scopeGetter) {
+            if (window.__javaExecState && window.__javaExecState.stopRequested) {
+              throw new Error("Program stopped by user.");
+            }
+            if (window.debugBridge && window.debugBridge.shouldPause(lineNum)) {
+              const rows = scopeGetter ? scopeGetter() : [];
+              await window.debugBridge.pauseAtLine(lineNum, rows);
+              if (window.__javaExecState && window.__javaExecState.stopRequested) {
+                throw new Error("Program stopped by user.");
+              }
+            }
+          }
 
-        const targetClassName = activeFile.replace(".java", "");
-        const classNames = javaFiles.map(f => f.replace(".java", ""));
-        
-        let jsExecutable = "";
-        for (const fname of javaFiles) {
-          jsExecutable += currentFiles[fname] + "\n\n";
-        }
+          // AP CSA Integer & Double Wrapper Objects
+          const Integer = {
+            MIN_VALUE: -2147483648,
+            MAX_VALUE: 2147483647,
+            parseInt: (s) => parseInt(String(s).trim(), 10),
+            valueOf: (v) => Number(v)
+          };
+          const Double = {
+            MIN_VALUE: Number.MIN_VALUE,
+            MAX_VALUE: Number.MAX_VALUE,
+            parseDouble: (s) => parseFloat(String(s).trim()),
+            valueOf: (v) => Number(v)
+          };
 
-        // 1. Clean imports and output functions
-        jsExecutable = jsExecutable
-          .replace(/import\s+java\..*?;/g, "")
-          .replace(/telemetry\.addData\(([^,]+),\s*([^)]+)\);/g, "javaTelemetry($1, $2);")
-          .replace(/System\.out\.println\((.*?)\);/g, "javaLog($1);")
-          .replace(/System\.out\.print\((.*?)\);/g, "javaLogNoNL($1);")
-          .replace(/Integer\.parseInt\((.*?)\)/g, "parseInt($1)")
-          .replace(/\.nextInt\(\)/g, ".nextInt()")
-          .replace(/\.nextDouble\(\)/g, ".nextDouble()")
-          .replace(/\.nextLine\(\)/g, ".nextLine()")
-          .replace(/\.contains\(/g, ".includes(");
+          // AP CSA ArrayList<E> Implementation
+          class ArrayList {
+            constructor() {
+              this._items = [];
+            }
+            size() {
+              return this._items.length;
+            }
+            isEmpty() {
+              return this._items.length === 0;
+            }
+            add(indexOrObj, obj) {
+              if (arguments.length === 1) {
+                this._items.push(indexOrObj);
+                return true;
+              } else {
+                const idx = Number(indexOrObj);
+                if (idx < 0 || idx > this._items.length) {
+                  throw new Error("IndexOutOfBoundsException: Index " + idx + ", Size " + this._items.length);
+                }
+                this._items.splice(idx, 0, obj);
+              }
+            }
+            get(index) {
+              const idx = Number(index);
+              if (idx < 0 || idx >= this._items.length) {
+                throw new Error("IndexOutOfBoundsException: Index " + idx + ", Size " + this._items.length);
+              }
+              return this._items[idx];
+            }
+            set(index, obj) {
+              const idx = Number(index);
+              if (idx < 0 || idx >= this._items.length) {
+                throw new Error("IndexOutOfBoundsException: Index " + idx + ", Size " + this._items.length);
+              }
+              const old = this._items[idx];
+              this._items[idx] = obj;
+              return old;
+            }
+            remove(index) {
+              const idx = Number(index);
+              if (idx < 0 || idx >= this._items.length) {
+                throw new Error("IndexOutOfBoundsException: Index " + idx + ", Size " + this._items.length);
+              }
+              return this._items.splice(idx, 1)[0];
+            }
+            clear() {
+              this._items = [];
+            }
+            contains(obj) {
+              return this._items.includes(obj);
+            }
+            indexOf(obj) {
+              return this._items.indexOf(obj);
+            }
+            [Symbol.iterator]() {
+              return this._items[Symbol.iterator]();
+            }
+            toString() {
+              return "[" + this._items.map(x => String(x)).join(", ") + "]";
+            }
+          }
 
-        // Add array-specific conversions
-        jsExecutable = jsExecutable
-          .replace(/Arrays\.sort\(([^)]+)\)/g, "$1.sort((a, b) => a - b)")
-          .replace(/Arrays\.toString\(([^)]+)\)/g, "JSON.stringify($1)")
-          .replace(/new\s+[a-zA-Z0-9_.]+\s*\[\s*\]\s*\{([^}]+)\}/g, "[$1]")
-          .replace(/new\s+[a-zA-Z0-9_.]+\s*\[([^\]]+)\]/g, "new Array($1).fill(0)")
-          .replace(/(?:int|double|float|String|boolean|char)\s*\[\s*\]\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*\{([^}]+)\}/g, "let $1 = [$2]");
-          
-        // 2. FIX: Convert Java catch blocks before variable declaration step
-        jsExecutable = jsExecutable.replace(/catch\s*\(\s*[a-zA-Z0-9_.]+\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*\)/g, "catch ($1)");
-
-        // 3. FIX: Type Cast Translation
-        jsExecutable = jsExecutable.replace(/\(\s*(int|long|short|byte|char)\s*\)\s*([a-zA-Z0-9_.]+|\([^\)]+\))/g, "Math.trunc($2)");
-        jsExecutable = jsExecutable.replace(/\(\s*(double|float)\s*\)\s*([a-zA-Z0-9_.]+|\([^\)]+\))/g, "Number($2)");
-        
-        const customClasses = ["String", "Exception", "IOException", ...classNames].filter(Boolean).join("|");
-        if (customClasses) {
-          jsExecutable = jsExecutable.replace(new RegExp(`\\(\\s*(?:${customClasses})\\s*\\)\\s*`, "g"), "");
-        }
-
-        // 4. Convert class headers and main entry point
-        jsExecutable = jsExecutable.replace(/package\s+[a-zA-Z0-9_.]+;/g, "");
-        jsExecutable = jsExecutable.replace(/\b(public|private|protected)\s+/g, "");
-        jsExecutable = jsExecutable.replace(/class\s+/g, "class ");
-        jsExecutable = jsExecutable.replace(/static\s+void\s+main\s*\(\s*String\s*\[\s*\]\s*args\s*\)/g, "static async main()");
-
-        // 5. Clean Java method signatures AND convert Constructors to constructor()
-        classNames.forEach(className => {
-          const constructorRegex = new RegExp(`\\b${className}\\s*\\(([^)]*)\\)\\s*\\{`, "g");
-          jsExecutable = jsExecutable.replace(constructorRegex, (match, args) => {
-            if (!args.trim()) return `constructor() {`;
-            const cleanedArgs = args.split(',').map(arg => arg.trim().split(/\s+/).pop()).join(', ');
-            return `constructor(${cleanedArgs}) {`;
-          });
-        });
-
-        const knownTypes = ["int", "double", "float", "long", "short", "byte", "boolean", "char", "String", "void", "Exception", ...classNames].join("|");
-        const methodSigRegex = new RegExp(`(?:static\\s+)?(?:${knownTypes})\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*\\(([^)]*)\\)\\s*\\{`, "g");
-
-        jsExecutable = jsExecutable.replace(methodSigRegex, (match, funcName, args) => {
-          const isStatic = match.includes("static ");
-          const staticKw = isStatic ? "static " : "";
-          if (!args.trim()) return `${staticKw}${funcName}() {`;
-          
-          const cleanedArgs = args.split(',').map(arg => arg.trim().split(/\s+/).pop()).join(', ');
-          return `${staticKw}${funcName}(${cleanedArgs}) {`;
-        });
-
-        jsExecutable = jsExecutable.replace(
-            /for\s*\(\s*(?:[a-zA-Z0-9_<>.,\s]+)\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*:\s*([^)]+)\)/g,"for (let $1 of $2)");
-
-        // 6. Convert variable declarations to 'let' FIRST
-        const varDeclTypes = ["int", "String", "double", "boolean", "float", "long", "short", "byte", "char", "File", "FileWriter", "PrintWriter", "Scanner", "Exception", ...classNames].join("|");
-        const varDeclRegex = new RegExp(`(?<![a-zA-Z0-9_.])\\b(?:${varDeclTypes})(?:\\[\\])*\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*(=|;|,|\\))`, "g");
-
-        jsExecutable = jsExecutable.replace(varDeclRegex, (match, varName, operator) => {
-          if (operator === '=') return `let ${varName} =`;
-          if (operator === ';') return `let ${varName};`;
-          return `${varName}${operator}`;
-        });
-
-        // 7. Scanner conversions SECOND
-        jsExecutable = jsExecutable.replace(/new\s+Scanner\(\s*System\.in\s*\)/g, `new InteractiveScanner()`);
-        jsExecutable = jsExecutable.replace(/new\s+Scanner\(([^)]+)\)/g, (match, target) => {
-          if (target.trim() === "System.in") return match;
-          return `new VirtualScanner(${target})`;
-        });
-
-        jsExecutable = jsExecutable
-          .replace(/([a-zA-Z_][a-zA-Z0-9_]*)\.nextInt\(\)/g, "await $1.nextInt()")
-          .replace(/([a-zA-Z_][a-zA-Z0-9_]*)\.nextDouble\(\)/g, "await $1.nextDouble()")
-          .replace(/([a-zA-Z_][a-zA-Z0-9_]*)\.nextLine\(\)/g, "await $1.nextLine()");
-
-        // Mock Classes header
-        const fsMockHeader = `
           class InteractiveScanner {
             constructor() { this.tokens = []; }
             async _ensureToken() {
               while (this.tokens.length === 0) {
+                if (window.__javaExecState && window.__javaExecState.stopRequested) {
+                  throw new Error("Program stopped by user.");
+                }
                 let promptMsg = pendingPrompt || "Scanner input requested:";
                 pendingPrompt = "";
                 let input = await requestUserInput(promptMsg);
@@ -1029,6 +2781,7 @@ async function runCode() {
                 if (parts.length > 0) { this.tokens.push(...parts); } else { this.tokens.push(""); }
               }
             }
+            async next() { await this._ensureToken(); return this.tokens.shift() || ""; }
             async nextInt() { await this._ensureToken(); return parseInt(this.tokens.shift(), 10) || 0; }
             async nextDouble() { await this._ensureToken(); return parseFloat(this.tokens.shift()) || 0.0; }
             async nextLine() {
@@ -1039,18 +2792,23 @@ async function runCode() {
               appendOutput((input || "") + "\\n");
               return input || "";
             }
+            hasNext() { return true; }
             hasNextLine() { return true; }
             close() {}
           }
+
           class File { constructor(path) { this.path = path; } }
+
           class FileWriter {
             constructor(path, append = false) {
-              this.path = path; this.append = append;
+              this.path = typeof path === "string" ? path : (path.path || "output.txt");
+              this.append = append;
               if (!this.append) window.virtualFS[this.path] = "";
             }
             write(str) { window.virtualFS[this.path] = (window.virtualFS[this.path] || "") + str; }
             close() {}
           }
+
           class PrintWriter {
             constructor(target) {
               this.path = typeof target === "string" ? target : (target.path || "output.txt");
@@ -1060,22 +2818,557 @@ async function runCode() {
             println(val = "") { window.virtualFS[this.path] = (window.virtualFS[this.path] || "") + String(val) + "\\n"; }
             close() {}
           }
+
           class VirtualScanner {
             constructor(source) {
+              let content = "";
               if (source instanceof File) {
-                const content = window.virtualFS[source.path] || "";
-                this.lines = content.split('\\n');
-                if (this.lines.length > 0 && this.lines[this.lines.length - 1] === "") this.lines.pop();
-              } else { this.lines = []; }
-              this.cursor = 0;
+                if (window.virtualFS[source.path] === undefined) {
+                  throw new Error("FileNotFoundException: " + source.path + " (No such file in Explorer)");
+                }
+                content = window.virtualFS[source.path];
+              } else if (typeof source === "string") {
+                content = source;
+              }
+              this.raw = content;
+              this.lines = content.split(/\\r?\\n/);
+              if (this.lines.length > 0 && this.lines[this.lines.length - 1] === "") this.lines.pop();
+              this.lineCursor = 0;
+              this.tokens = content.trim() ? content.trim().split(/\\s+/) : [];
+              this.tokenCursor = 0;
             }
-            async nextInt() { return parseInt(this.nextLine(), 10) || 0; }
-            async nextDouble() { return parseFloat(this.nextLine()) || 0.0; }
-            async nextLine() { return this.lines[this.cursor++] || ""; }
-            hasNextLine() { return this.cursor < this.lines.length; }
+            hasNext() { return this.tokenCursor < this.tokens.length; }
+            hasNextInt() { return this.hasNext() && !isNaN(parseInt(this.tokens[this.tokenCursor], 10)); }
+            hasNextDouble() { return this.hasNext() && !isNaN(parseFloat(this.tokens[this.tokenCursor])); }
+            async next() { return this.tokens[this.tokenCursor++] || ""; }
+            async nextInt() { return parseInt(this.tokens[this.tokenCursor++], 10) || 0; }
+            async nextDouble() { return parseFloat(this.tokens[this.tokenCursor++]) || 0.0; }
+            async nextLine() { return this.lines[this.lineCursor++] || ""; }
+            hasNextLine() { return this.lineCursor < this.lines.length; }
             close() {}
           }
+
           const telemetry = { addData: (caption, value) => { window.javaTelemetry(caption, value); } };
+
+          // --- Preload Explorer Images into HTMLImageElement cache for synchronous Picture / ImageIO.read ---
+          const _preloadedImages = {};
+          for (const [fName, fVal] of Object.entries(window.virtualFS)) {
+            if (typeof fVal === "string" && fVal.startsWith("data:image/")) {
+              const imgEl = new Image();
+              imgEl.src = fVal;
+              await new Promise((res) => {
+                if (imgEl.complete) return res();
+                imgEl.onload = () => res();
+                imgEl.onerror = () => res();
+              });
+              _preloadedImages[fName] = imgEl;
+            }
+          }
+
+          // --- java.awt.Color ---
+          class Color {
+            constructor(r, g, b, a = 255) {
+              if (arguments.length === 1) {
+                const rgb = Number(r);
+                this.r = (rgb >> 16) & 0xFF;
+                this.g = (rgb >> 8) & 0xFF;
+                this.b = rgb & 0xFF;
+                this.a = 255;
+              } else {
+                this.r = Math.max(0, Math.min(255, Math.round(r)));
+                this.g = Math.max(0, Math.min(255, Math.round(g)));
+                this.b = Math.max(0, Math.min(255, Math.round(b)));
+                this.a = Math.max(0, Math.min(255, Math.round(a)));
+              }
+            }
+            getRed() { return this.r; }
+            getGreen() { return this.g; }
+            getBlue() { return this.b; }
+            getAlpha() { return this.a; }
+            getRGB() { return ((this.a & 0xFF) << 24) | ((this.r & 0xFF) << 16) | ((this.g & 0xFF) << 8) | (this.b & 0xFF); }
+            toCss() { return this.a < 255 ? ("rgba(" + this.r + ", " + this.g + ", " + this.b + ", " + (this.a / 255) + ")") : ("rgb(" + this.r + ", " + this.g + ", " + this.b + ")"); }
+            toString() { return "java.awt.Color[r=" + this.r + ",g=" + this.g + ",b=" + this.b + "]"; }
+          }
+          Color.RED = new Color(255, 0, 0);
+          Color.GREEN = new Color(0, 200, 0);
+          Color.BLUE = new Color(0, 102, 255);
+          Color.YELLOW = new Color(255, 220, 0);
+          Color.CYAN = new Color(0, 220, 220);
+          Color.MAGENTA = new Color(220, 0, 220);
+          Color.ORANGE = new Color(255, 140, 0);
+          Color.PINK = new Color(255, 175, 175);
+          Color.BLACK = new Color(0, 0, 0);
+          Color.WHITE = new Color(255, 255, 255);
+          Color.GRAY = new Color(128, 128, 128);
+          Color.LIGHT_GRAY = new Color(192, 192, 192);
+          Color.DARK_GRAY = new Color(64, 64, 64);
+
+          // --- StdDraw (2D Vector Graphics Library) ---
+          const StdDraw = (() => {
+            let width = 400;
+            let height = 400;
+            let xmin = 0.0, xmax = 1.0, ymin = 0.0, ymax = 1.0;
+            let penColor = Color.BLACK;
+            let penRadius = 0.004;
+            let fontPx = 16;
+            let initialized = false;
+
+            function ensureCanvas() {
+              const canvas = document.getElementById("java-graphics-canvas");
+              if (!initialized) {
+                canvas.width = width;
+                canvas.height = height;
+                const ctx = canvas.getContext("2d");
+                ctx.fillStyle = "#ffffff";
+                ctx.fillRect(0, 0, width, height);
+                initialized = true;
+              }
+              showJavaCanvas(width, height, "StdDraw Canvas (" + width + " × " + height + ")");
+              return canvas.getContext("2d");
+            }
+
+            function scaleX(x) { return ((x - xmin) / (xmax - xmin)) * width; }
+            function scaleY(y) { return height - ((y - ymin) / (ymax - ymin)) * height; }
+            function factorX(w) { return (w / Math.abs(xmax - xmin)) * width; }
+            function factorY(h) { return (h / Math.abs(ymax - ymin)) * height; }
+
+            return {
+              setCanvasSize(w, h) {
+                width = Math.max(50, Math.min(1200, Math.round(w)));
+                height = Math.max(50, Math.min(1200, Math.round(h)));
+                initialized = false;
+                ensureCanvas();
+              },
+              setXscale(min = 0.0, max = 1.0) { xmin = Number(min); xmax = Number(max); },
+              setYscale(min = 0.0, max = 1.0) { ymin = Number(min); ymax = Number(max); },
+              setScale(min = 0.0, max = 1.0) { xmin = Number(min); xmax = Number(max); ymin = Number(min); ymax = Number(max); },
+              setPenColor(c) {
+                if (c instanceof Color) penColor = c;
+                else if (typeof c === "string") penColor = { toCss: () => c };
+              },
+              setPenRadius(r = 0.004) { penRadius = Number(r); },
+              setFontSize(px = 16) { fontPx = Number(px); },
+              clear(c = Color.WHITE) {
+                const ctx = ensureCanvas();
+                ctx.fillStyle = (c instanceof Color) ? c.toCss() : "#ffffff";
+                ctx.fillRect(0, 0, width, height);
+              },
+              line(x0, y0, x1, y1) {
+                const ctx = ensureCanvas();
+                ctx.strokeStyle = penColor.toCss();
+                ctx.lineWidth = Math.max(1, penRadius * Math.min(width, height));
+                ctx.beginPath();
+                ctx.moveTo(scaleX(x0), scaleY(y0));
+                ctx.lineTo(scaleX(x1), scaleY(y1));
+                ctx.stroke();
+              },
+              point(x, y) {
+                const ctx = ensureCanvas();
+                ctx.fillStyle = penColor.toCss();
+                const r = Math.max(1.5, (penRadius * Math.min(width, height)) / 2);
+                ctx.beginPath();
+                ctx.arc(scaleX(x), scaleY(y), r, 0, Math.PI * 2);
+                ctx.fill();
+              },
+              circle(x, y, radius) {
+                const ctx = ensureCanvas();
+                ctx.strokeStyle = penColor.toCss();
+                ctx.lineWidth = Math.max(1, penRadius * Math.min(width, height));
+                ctx.beginPath();
+                ctx.arc(scaleX(x), scaleY(y), Math.abs(factorX(radius)), 0, Math.PI * 2);
+                ctx.stroke();
+              },
+              filledCircle(x, y, radius) {
+                const ctx = ensureCanvas();
+                ctx.fillStyle = penColor.toCss();
+                ctx.beginPath();
+                ctx.arc(scaleX(x), scaleY(y), Math.abs(factorX(radius)), 0, Math.PI * 2);
+                ctx.fill();
+              },
+              square(x, y, halfLength) {
+                this.rectangle(x, y, halfLength, halfLength);
+              },
+              filledSquare(x, y, halfLength) {
+                this.filledRectangle(x, y, halfLength, halfLength);
+              },
+              rectangle(x, y, halfWidth, halfHeight) {
+                const ctx = ensureCanvas();
+                ctx.strokeStyle = penColor.toCss();
+                ctx.lineWidth = Math.max(1, penRadius * Math.min(width, height));
+                const rw = factorX(halfWidth * 2);
+                const rh = factorY(halfHeight * 2);
+                ctx.strokeRect(scaleX(x) - rw / 2, scaleY(y) - rh / 2, rw, rh);
+              },
+              filledRectangle(x, y, halfWidth, halfHeight) {
+                const ctx = ensureCanvas();
+                ctx.fillStyle = penColor.toCss();
+                const rw = factorX(halfWidth * 2);
+                const rh = factorY(halfHeight * 2);
+                ctx.fillRect(scaleX(x) - rw / 2, scaleY(y) - rh / 2, rw, rh);
+              },
+              polygon(xs, ys) {
+                if (!xs || !ys || xs.length === 0) return;
+                const ctx = ensureCanvas();
+                ctx.strokeStyle = penColor.toCss();
+                ctx.lineWidth = Math.max(1, penRadius * Math.min(width, height));
+                ctx.beginPath();
+                ctx.moveTo(scaleX(xs[0]), scaleY(ys[0]));
+                for (let i = 1; i < xs.length; i++) ctx.lineTo(scaleX(xs[i]), scaleY(ys[i]));
+                ctx.closePath();
+                ctx.stroke();
+              },
+              filledPolygon(xs, ys) {
+                if (!xs || !ys || xs.length === 0) return;
+                const ctx = ensureCanvas();
+                ctx.fillStyle = penColor.toCss();
+                ctx.beginPath();
+                ctx.moveTo(scaleX(xs[0]), scaleY(ys[0]));
+                for (let i = 1; i < xs.length; i++) ctx.lineTo(scaleX(xs[i]), scaleY(ys[i]));
+                ctx.closePath();
+                ctx.fill();
+              },
+              text(x, y, str) {
+                const ctx = ensureCanvas();
+                ctx.fillStyle = penColor.toCss();
+                ctx.font = "bold " + fontPx + "px system-ui, sans-serif";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillText(String(str), scaleX(x), scaleY(y));
+              },
+              picture(x, y, filename) {
+                const ctx = ensureCanvas();
+                const imgEl = _preloadedImages[filename];
+                if (!imgEl) throw new Error("Image file not found in Explorer: " + filename);
+                ctx.drawImage(imgEl, scaleX(x) - imgEl.width / 2, scaleY(y) - imgEl.height / 2);
+              },
+              show() { ensureCanvas(); },
+              async pause(ms) {
+                ensureCanvas();
+                if (window.__javaExecState && window.__javaExecState.stopRequested) {
+                  throw new Error("Program stopped by user.");
+                }
+                await new Promise(r => setTimeout(r, Math.max(0, Number(ms))));
+              }
+            };
+          })();
+
+          // --- AP CSA Picture & Pixel Classes + BufferedImage / ImageIO ---
+          class Pixel {
+            constructor(pic, x, y) {
+              this._pic = pic;
+              this._x = x;
+              this._y = y;
+            }
+            _idx() { return (this._y * this._pic._width + this._x) * 4; }
+            getRed() { return this._pic._data[this._idx()]; }
+            getGreen() { return this._pic._data[this._idx() + 1]; }
+            getBlue() { return this._pic._data[this._idx() + 2]; }
+            getAlpha() { return this._pic._data[this._idx() + 3]; }
+            setRed(r) { this._pic._data[this._idx()] = Math.max(0, Math.min(255, Math.round(r))); }
+            setGreen(g) { this._pic._data[this._idx() + 1] = Math.max(0, Math.min(255, Math.round(g))); }
+            setBlue(b) { this._pic._data[this._idx() + 2] = Math.max(0, Math.min(255, Math.round(b))); }
+            setAlpha(a) { this._pic._data[this._idx() + 3] = Math.max(0, Math.min(255, Math.round(a))); }
+            getColor() { return new Color(this.getRed(), this.getGreen(), this.getBlue(), this.getAlpha()); }
+            setColor(c) {
+              if (c instanceof Color) {
+                this.setRed(c.r); this.setGreen(c.g); this.setBlue(c.b); this.setAlpha(c.a);
+              }
+            }
+          }
+
+          class Picture {
+            constructor(arg1, arg2) {
+              this._offscreen = document.createElement("canvas");
+              if (typeof arg1 === "string") {
+                const imgEl = _preloadedImages[arg1];
+                if (!imgEl) {
+                  throw new Error("Picture Error: Image '" + arg1 + "' not found in current Explorer folder.");
+                }
+                this._width = imgEl.naturalWidth || imgEl.width || 200;
+                this._height = imgEl.naturalHeight || imgEl.height || 200;
+                this._offscreen.width = this._width;
+                this._offscreen.height = this._height;
+                const ctx = this._offscreen.getContext("2d");
+                ctx.drawImage(imgEl, 0, 0);
+                this._imageData = ctx.getImageData(0, 0, this._width, this._height);
+                this._data = this._imageData.data;
+              } else if (arg1 instanceof Picture) {
+                this._width = arg1._width;
+                this._height = arg1._height;
+                this._offscreen.width = this._width;
+                this._offscreen.height = this._height;
+                const ctx = this._offscreen.getContext("2d");
+                this._imageData = ctx.createImageData(this._width, this._height);
+                this._imageData.data.set(arg1._data);
+                this._data = this._imageData.data;
+              } else {
+                this._width = Math.max(1, Number(arg1) || 200);
+                this._height = Math.max(1, Number(arg2) || 200);
+                this._offscreen.width = this._width;
+                this._offscreen.height = this._height;
+                const ctx = this._offscreen.getContext("2d");
+                ctx.fillStyle = "#ffffff";
+                ctx.fillRect(0, 0, this._width, this._height);
+                this._imageData = ctx.getImageData(0, 0, this._width, this._height);
+                this._data = this._imageData.data;
+              }
+            }
+            getWidth() { return this._width; }
+            getHeight() { return this._height; }
+            getPixel(x, y) {
+              if (x < 0 || x >= this._width || y < 0 || y >= this._height) {
+                throw new Error("Pixel out of bounds: (" + x + ", " + y + ") for " + this._width + "x" + this._height);
+              }
+              return new Pixel(this, x, y);
+            }
+            getPixels2D() {
+              const grid = [];
+              for (let r = 0; r < this._height; r++) {
+                const row = [];
+                for (let c = 0; c < this._width; c++) {
+                  row.push(new Pixel(this, c, r));
+                }
+                grid.push(row);
+              }
+              return grid;
+            }
+            get(x, y) { return this.getPixel(x, y).getColor(); }
+            set(x, y, color) { this.getPixel(x, y).setColor(color); }
+            getRGB(x, y) { return this.get(x, y).getRGB(); }
+            setRGB(x, y, rgb) { this.set(x, y, new Color(rgb)); }
+            _flushToOffscreen() {
+              const ctx = this._offscreen.getContext("2d");
+              ctx.putImageData(this._imageData, 0, 0);
+            }
+            show() {
+              this._flushToOffscreen();
+              const outCanvas = document.getElementById("java-graphics-canvas");
+              outCanvas.width = this._width;
+              outCanvas.height = this._height;
+              const outCtx = outCanvas.getContext("2d");
+              outCtx.drawImage(this._offscreen, 0, 0);
+              showJavaCanvas(this._width, this._height, "Picture (" + this._width + " × " + this._height + " px)");
+            }
+            save(filename) {
+              this._flushToOffscreen();
+              const dataUrl = this._offscreen.toDataURL("image/png");
+              window.virtualFS[filename] = dataUrl;
+              const imgEl = new Image();
+              imgEl.src = dataUrl;
+              _preloadedImages[filename] = imgEl;
+            }
+          }
+
+          class BufferedImage extends Picture {
+            constructor(w, h) { super(w, h); }
+          }
+
+          const ImageIO = {
+            read(fileOrName) {
+              const fname = (fileOrName instanceof File) ? fileOrName.path : String(fileOrName);
+              return new Picture(fname);
+            },
+            write(img, format, fileOrName) {
+              const fname = (fileOrName instanceof File) ? fileOrName.path : String(fileOrName);
+              img.save(fname);
+              return true;
+            }
+          };
+
+          // --- Swing-Lite Interactive GUI Components ---
+          class FlowLayout {
+            constructor(align = "center") { this.type = "flow"; this.align = align; }
+          }
+          class GridLayout {
+            constructor(rows = 1, cols = 1, hgap = 8, vgap = 8) {
+              this.type = "grid"; this.rows = rows; this.cols = cols; this.hgap = hgap; this.vgap = vgap;
+            }
+          }
+          class BorderLayout {
+            constructor() { this.type = "border"; }
+          }
+
+          class _SwingComponent {
+            constructor(el) {
+              this._el = el;
+              this._listeners = [];
+            }
+            setVisible(v) { this._el.style.display = v ? "" : "none"; }
+            setBackground(c) { if (c instanceof Color) this._el.style.backgroundColor = c.toCss(); }
+            setForeground(c) { if (c instanceof Color) this._el.style.color = c.toCss(); }
+          }
+
+          class JLabel extends _SwingComponent {
+            constructor(text = "") {
+              const div = document.createElement("div");
+              div.className = "swing-widget-label";
+              div.textContent = String(text);
+              super(div);
+            }
+            setText(t) { this._el.textContent = String(t); }
+            getText() { return this._el.textContent; }
+          }
+
+          class JButton extends _SwingComponent {
+            constructor(text = "Button") {
+              const btn = document.createElement("button");
+              btn.className = "swing-widget-btn";
+              btn.type = "button";
+              btn.textContent = String(text);
+              super(btn);
+              btn.addEventListener("click", async () => {
+                const evt = { source: this, actionCommand: btn.textContent };
+                for (const fn of this._listeners) {
+                  if (typeof fn === "function") await fn(evt);
+                  else if (fn && typeof fn.actionPerformed === "function") await fn.actionPerformed(evt);
+                }
+              });
+            }
+            setText(t) { this._el.textContent = String(t); }
+            getText() { return this._el.textContent; }
+            addActionListener(listener) { this._listeners.push(listener); }
+          }
+
+          class JTextField extends _SwingComponent {
+            constructor(arg1 = 15, arg2 = null) {
+              const input = document.createElement("input");
+              input.type = "text";
+              input.className = "swing-widget-textfield";
+              if (typeof arg1 === "string") {
+                input.value = arg1;
+                if (arg2) input.size = Number(arg2);
+              } else {
+                input.size = Number(arg1) || 15;
+              }
+              super(input);
+              input.addEventListener("keydown", async (e) => {
+                if (e.key === "Enter") {
+                  const evt = { source: this, actionCommand: input.value };
+                  for (const fn of this._listeners) {
+                    if (typeof fn === "function") await fn(evt);
+                    else if (fn && typeof fn.actionPerformed === "function") await fn.actionPerformed(evt);
+                  }
+                }
+              });
+            }
+            setText(t) { this._el.value = String(t); }
+            getText() { return this._el.value; }
+            addActionListener(listener) { this._listeners.push(listener); }
+          }
+
+          class JTextArea extends _SwingComponent {
+            constructor(rows = 4, cols = 25) {
+              const ta = document.createElement("textarea");
+              ta.className = "swing-widget-textarea";
+              ta.rows = Number(rows) || 4;
+              ta.cols = Number(cols) || 25;
+              super(ta);
+            }
+            setText(t) { this._el.value = String(t); }
+            getText() { return this._el.value; }
+            append(t) { this._el.value += String(t); }
+          }
+
+          class JCheckBox extends _SwingComponent {
+            constructor(text = "", selected = false) {
+              const label = document.createElement("label");
+              label.className = "swing-widget-checkbox";
+              const cb = document.createElement("input");
+              cb.type = "checkbox";
+              cb.checked = Boolean(selected);
+              const span = document.createElement("span");
+              span.textContent = String(text);
+              label.appendChild(cb);
+              label.appendChild(span);
+              super(label);
+              this._cb = cb;
+              cb.addEventListener("change", async () => {
+                const evt = { source: this };
+                for (const fn of this._listeners) {
+                  if (typeof fn === "function") await fn(evt);
+                  else if (fn && typeof fn.actionPerformed === "function") await fn.actionPerformed(evt);
+                }
+              });
+            }
+            isSelected() { return this._cb.checked; }
+            setSelected(b) { this._cb.checked = Boolean(b); }
+            addActionListener(listener) { this._listeners.push(listener); }
+          }
+
+          class JPanel extends _SwingComponent {
+            constructor(layout = null) {
+              const div = document.createElement("div");
+              div.style.display = "flex";
+              div.style.flexWrap = "wrap";
+              div.style.gap = "8px";
+              div.style.alignItems = "center";
+              super(div);
+              if (layout) this.setLayout(layout);
+            }
+            setLayout(layout) {
+              if (!layout) return;
+              if (layout.type === "grid") {
+                this._el.style.display = "grid";
+                this._el.style.gridTemplateColumns = "repeat(" + Math.max(1, layout.cols) + ", 1fr)";
+                this._el.style.gap = layout.vgap + "px " + layout.hgap + "px";
+              } else {
+                this._el.style.display = "flex";
+                this._el.style.flexWrap = "wrap";
+                this._el.style.gap = "8px";
+                this._el.style.alignItems = "center";
+              }
+            }
+            add(comp) {
+              if (comp && comp._el) this._el.appendChild(comp._el);
+            }
+          }
+
+          class JFrame {
+            constructor(title = "Java Swing App") {
+              this._title = String(title);
+              this._panel = new JPanel(new FlowLayout());
+            }
+            setTitle(t) {
+              this._title = String(t);
+              const titleEl = document.getElementById("java-swing-title");
+              if (titleEl) titleEl.textContent = this._title;
+            }
+            setSize(w, h) {
+              const wrap = document.getElementById("java-swing-wrapper");
+              if (wrap) wrap.style.maxWidth = Math.max(240, Number(w)) + "px";
+            }
+            setDefaultCloseOperation() {}
+            setLayout(layout) { this._panel.setLayout(layout); }
+            add(comp) { this._panel.add(comp); }
+            setVisible(visible) {
+              const hint = document.getElementById("visual-empty-hint");
+              const wrap = document.getElementById("java-swing-wrapper");
+              const titleEl = document.getElementById("java-swing-title");
+              const bodyEl = document.getElementById("java-swing-body");
+              if (!wrap || !bodyEl) return;
+              if (visible) {
+                if (hint) hint.style.display = "none";
+                if (titleEl) titleEl.textContent = this._title;
+                bodyEl.innerHTML = "";
+                bodyEl.appendChild(this._panel._el);
+                wrap.style.display = "flex";
+                switchOutputTab("visual");
+              } else {
+                wrap.style.display = "none";
+              }
+            }
+          }
+
+          const JOptionPane = {
+            async showMessageDialog(parent, message) {
+              appendOutput("[JOptionPane] " + String(message) + "\\n");
+              alert(String(message));
+            },
+            async showInputDialog(arg1, arg2) {
+              const msg = (arguments.length >= 2) ? String(arg2) : String(arg1);
+              return await requestUserInput(msg);
+            }
+          };
         `;
 
         window.virtualFS = {};
@@ -1083,9 +3376,54 @@ async function runCode() {
           window.virtualFS[fname] = fcontent;
         }
 
-        jsExecutable = fsMockHeader + "\n" + jsExecutable + `\n
+        const snapshotCaptureSnippet = `
+          try {
+            const _snap = _captureScope({ ${trackedVars.map(v => `${v}: typeof ${v} !== "undefined" ? ${v} : undefined`).join(", ")} });
+            updateTraceTable(_snap);
+          } catch (_e) {}
+        `;
+
+        // Inject final variable watcher snapshot right before main() closes (string/comment-aware brace matcher)
+        let finalJs = jsExecutable;
+        const mainMatch = finalJs.match(/static\s+async\s+main\s*\(args\s*=\s*\[\]\)\s*\{/);
+        if (mainMatch) {
+          const mainHeaderStart = mainMatch.index;
+          const mainBodyStart = mainHeaderStart + mainMatch[0].length;
+          let depth = 1;
+          let pos = mainBodyStart;
+          let inStr = null;
+          let inLineComment = false;
+          let inBlockComment = false;
+          while (pos < finalJs.length && depth > 0) {
+            const ch = finalJs[pos];
+            const next = finalJs[pos + 1];
+            if (inLineComment) {
+              if (ch === "\n") inLineComment = false;
+            } else if (inBlockComment) {
+              if (ch === "*" && next === "/") { inBlockComment = false; pos++; }
+            } else if (inStr) {
+              if (ch === "\\") { pos++; }
+              else if (ch === inStr) { inStr = null; }
+            } else {
+              if (ch === "/" && next === "/") { inLineComment = true; pos++; }
+              else if (ch === "/" && next === "*") { inBlockComment = true; pos++; }
+              else if (ch === '"' || ch === "'" || ch === "`") { inStr = ch; }
+              else if (ch === "{") { depth++; }
+              else if (ch === "}") { depth--; }
+            }
+            pos++;
+          }
+          if (depth === 0) {
+            const mainBody = finalJs.slice(mainBodyStart, pos - 1);
+            finalJs = finalJs.slice(0, mainBodyStart)
+              + `\ntry {${mainBody}\n} finally { ${snapshotCaptureSnippet} }\n}`
+              + finalJs.slice(pos);
+          }
+        }
+
+        const fullScript = fsMockHeader + "\n" + finalJs + `\n
         if (typeof ${targetClassName} !== 'undefined' && typeof ${targetClassName}.main === 'function') {
-            return ${targetClassName}.main();
+            return await ${targetClassName}.main();
         } else {
             throw new Error("No runnable main() method found in class '${targetClassName}'.");
         }`;
@@ -1096,11 +3434,19 @@ async function runCode() {
           else appendOutput(caption + ": " + val + "\n");
         };
 
-        window.javaLog = function(val) { pendingPrompt = ""; appendOutput(val + "\n"); };
-        window.javaLogNoNL = function(val) { pendingPrompt = String(val); appendOutput(val); };
+        window.javaLog = async function(val) {
+          pendingPrompt = "";
+          if (val && typeof val.then === "function") val = await val;
+          appendOutput(val + "\n");
+        };
+        window.javaLogNoNL = async function(val) {
+          if (val && typeof val.then === "function") val = await val;
+          pendingPrompt = String(val);
+          appendOutput(val);
+        };
 
         const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
-        const execute = new AsyncFunction(jsExecutable);
+        const execute = new AsyncFunction(fullScript);
         await execute();
 
         delete window.javaTelemetry;
@@ -1115,11 +3461,27 @@ async function runCode() {
         appendOutput("\n[Process completed successfully]");
 
       } catch (err) {
-        appendOutput(`\nRuntime Error:\n${err.message}`);
+        if (String(err.message).includes("Program stopped by user")) {
+          appendOutput(`\n[Program stopped]`);
+        } else {
+          appendOutput(`\nRuntime Error:\n${err.message}`);
+        }
+      } finally {
+        isCodeRunning = false;
+        window.__debugState.paused = false;
+        window.__debugState.stepMode = false;
+        window.__debugState.resumeResolver = null;
+        clearDebugHighlight();
+        setDebugControlsVisible(false);
+        const statusEl = document.getElementById("status");
+        if (statusEl && isJavaReady) {
+          statusEl.innerText = "Java Engine Ready (AP CSA)";
+          statusEl.dataset.state = "ready";
+          updateStatusColor(statusEl, "ready");
+        }
+        updateRunButtonState();
       }
     }
-
-      
 
     function requestUserInput(promptText) {
       return new Promise((resolve) => {
@@ -1152,7 +3514,7 @@ async function runCode() {
     }
 
     function saveSelfHTML() {
-      if (projects[activeProject] && projects[activeProject][activeFile] !== undefined) {
+      if (projects[activeProject] && projects[activeProject][activeFile] !== undefined && !isImageFileName(activeFile)) {
         projects[activeProject][activeFile] = editor.getValue();
       }
 
@@ -1160,6 +3522,9 @@ async function runCode() {
 
       const cmWrapper = docClone.querySelector(".CodeMirror");
       if (cmWrapper) cmWrapper.remove();
+
+      const sidebarTree = docClone.querySelector("#sidebar-tree");
+      if (sidebarTree) sidebarTree.innerHTML = "";
 
       const textarea = docClone.querySelector("#code-editor");
       if (textarea) textarea.value = "";
@@ -1175,11 +3540,29 @@ async function runCode() {
       const statusSpan = docClone.querySelector("#status");
       if (statusSpan) {
         statusSpan.textContent = "Initializing Java Engine...";
-        statusSpan.style.color = "#f1fa8c";
+        statusSpan.dataset.state = "loading";
+        statusSpan.style.color = document.body.classList.contains("light-mode") ? "#b45309" : "#f1fa8c";
       }
 
       const runBtn = docClone.querySelector("#run-btn");
       if (runBtn) runBtn.disabled = true;
+
+      const stopBtn = docClone.querySelector("#stop-btn");
+      if (stopBtn) stopBtn.style.display = "none";
+
+      const traceContainer = docClone.querySelector("#trace-container");
+      if (traceContainer) traceContainer.style.display = "none";
+
+      const visPaneClone = docClone.querySelector("#visual-output-pane");
+      if (visPaneClone) visPaneClone.style.display = "none";
+      const outPaneDivClone = docClone.querySelector("#output");
+      if (outPaneDivClone) outPaneDivClone.style.display = "block";
+
+      const editorPaneClone = docClone.querySelector("#editor-pane");
+      if (editorPaneClone) editorPaneClone.removeAttribute("style");
+
+      const outputPaneClone = docClone.querySelector("#output-pane");
+      if (outputPaneClone) outputPaneClone.removeAttribute("style");
 
       const now = new Date();
       const yy = String(now.getFullYear()).slice(-2);
@@ -1200,8 +3583,68 @@ async function runCode() {
       URL.revokeObjectURL(a.href);
     }
 
+    function switchOutputTab(tabName) {
+      const outDiv = document.getElementById("output");
+      const visDiv = document.getElementById("visual-output-pane");
+      const consoleBtn = document.getElementById("tab-console-btn");
+      const visualBtn = document.getElementById("tab-visual-btn");
+      if (!outDiv || !visDiv) return;
+
+      if (tabName === "visual") {
+        outDiv.style.display = "none";
+        visDiv.style.display = "flex";
+        if (consoleBtn) consoleBtn.classList.remove("active");
+        if (visualBtn) visualBtn.classList.add("active");
+      } else {
+        visDiv.style.display = "none";
+        outDiv.style.display = "block";
+        if (visualBtn) visualBtn.classList.remove("active");
+        if (consoleBtn) consoleBtn.classList.add("active");
+      }
+    }
+
+    function resetVisualOutputPane() {
+      const hint = document.getElementById("visual-empty-hint");
+      const canvasWrap = document.getElementById("java-canvas-wrapper");
+      const swingWrap = document.getElementById("java-swing-wrapper");
+      const swingBody = document.getElementById("java-swing-body");
+      const canvas = document.getElementById("java-graphics-canvas");
+
+      if (hint) hint.style.display = "block";
+      if (canvasWrap) canvasWrap.style.display = "none";
+      if (swingWrap) swingWrap.style.display = "none";
+      if (swingBody) swingBody.innerHTML = "";
+      if (canvas) {
+        canvas.width = 400;
+        canvas.height = 400;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+    }
+
+    function showJavaCanvas(width, height, labelText) {
+      const hint = document.getElementById("visual-empty-hint");
+      const canvasWrap = document.getElementById("java-canvas-wrapper");
+      const caption = document.getElementById("java-canvas-caption");
+      if (hint) hint.style.display = "none";
+      if (canvasWrap) canvasWrap.style.display = "flex";
+      if (caption) caption.textContent = labelText || `Canvas (${width} × ${height})`;
+      switchOutputTab("visual");
+    }
+
+    function downloadJavaCanvas() {
+      const canvas = document.getElementById("java-graphics-canvas");
+      if (!canvas) return;
+      const a = document.createElement("a");
+      a.href = canvas.toDataURL("image/png");
+      a.download = "canvas_output.png";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+
     initEngine();
   </script>
-
-
-</body></html>
+</body>
+</html>
