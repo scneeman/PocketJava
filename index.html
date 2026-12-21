@@ -4400,6 +4400,15 @@
       const outputPaneClone = docClone.querySelector("#output-pane");
       if (outputPaneClone) outputPaneClone.removeAttribute("style");
 
+      const explorerImg = docClone.querySelector("#explorer-image-preview");
+      if (explorerImg) explorerImg.removeAttribute("src");
+
+      const explorerInfo = docClone.querySelector("#explorer-image-info");
+      if (explorerInfo) explorerInfo.textContent = "";
+
+      const imagePreviewPane = docClone.querySelector("#image-preview-pane");
+      if (imagePreviewPane) imagePreviewPane.style.display = "none";
+
       const now = new Date();
       const yy = String(now.getFullYear()).slice(-2);
       const mm = String(now.getMonth() + 1).padStart(2, '0');
