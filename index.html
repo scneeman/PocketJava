@@ -1048,6 +1048,22 @@ body.light-mode .lesson-code-card { background: #f8f9fa; border-color: #ced4da; 
 body.light-mode .lesson-code-header { background: #e9ecef; color: #495057; }
 body.light-mode .lesson-code-card pre { color: #212529; }
 
+
+    body.light-mode #export-modal > div {
+      background: #ffffff !important;
+      border-color: #ced4da !important;
+    }
+
+    body.light-mode #export-modal-desc {
+      color: #212529 !important;
+    }
+
+    body.light-mode #export-modal-textarea {
+      background: #f8f9fa !important;
+      color: #212529 !important;
+      border-color: #ced4da !important;
+    }
+
 </style>
 </head>
 <body class="essentials-mode" onclick="hideContextMenu()">
@@ -1177,6 +1193,22 @@ body.light-mode .lesson-code-card pre { color: #212529; }
  <input type="text" id="input-modal-field" style="background: #191a21; color: #f8f8f2; border: 1px solid #6272a4; padding: 8px; border-radius: 4px; font-family: monospace; font-size: 14px;">
  <button id="input-modal-submit" style="background: #50fa7b; color: #282a36; font-weight: bold; padding: 6px; border: none; border-radius: 4px; cursor: pointer;">Submit Input</button>
  </div>
+ </div>
+
+ <div id="export-modal" style="display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.75); align-items: center; justify-content: center; z-index: 10000;">
+  <div style="background: #282a36; border: 1px solid #6272a4; padding: 18px; border-radius: 8px; width: min(560px, 92vw); display: flex; flex-direction: column; gap: 10px;">
+   <div style="display: flex; justify-content: space-between; align-items: center;">
+    <strong id="export-modal-title" style="color: #50fa7b; font-size: 14px;">Save / Copy Export</strong>
+    <button class="font-btn" onclick="document.getElementById('export-modal').style.display='none'">✕</button>
+   </div>
+   <p id="export-modal-desc" style="font-size: 12.5px; color: #f8f8f2; line-height: 1.4;">
+    Your browser or host (such as Google Sites) blocked the direct file download. Copy the content below and save it locally:
+   </p>
+   <textarea id="export-modal-textarea" readonly style="width: 100%; height: 220px; background: #191a21; color: #f8f8f2; border: 1px solid #6272a4; border-radius: 4px; padding: 8px; font-family: monospace; font-size: 12px; resize: vertical;"></textarea>
+   <div style="display: flex; gap: 8px; justify-content: flex-end;">
+    <button id="export-modal-copy-btn" style="background: #50fa7b; color: #282a36; padding: 6px 14px; border-radius: 4px; border: none; font-weight: bold; cursor: pointer;">📋 Copy to Clipboard</button>
+   </div>
+  </div>
  </div>
 
 <!-- embedded projects here -->
@@ -1856,6 +1888,8 @@ document.querySelectorAll(".lesson-cm-wrap .CodeMirror").forEach((el) => {
  restoreBreakpointsInEditor();
  const tc = document.getElementById("trace-container");
  if (tc) tc.style.display = "none";
+ lessonEditMode = false;
+ displayActiveFileInEditor();
  } else {
  restoreBreakpointsInEditor();
  }
@@ -2211,15 +2245,6 @@ if (fileName.toLowerCase().endsWith(".zip") && window.JSZip) {
       return;
     }
 
-    const defaultName = `${projName}.zip`;
-    let userFilename = await requestFilename("Enter a filename for the exported ZIP archive:", defaultName);
-    if (userFilename === null) return;
-
-    userFilename = userFilename.trim() || defaultName;
-    if (!userFilename.toLowerCase().endsWith(".zip")) {
-      userFilename += ".zip";
-    }
-
     const zip = new JSZip();
     for (const [fname, content] of Object.entries(projects[projName])) {
       if (isImageFileName(fname) && typeof content === "string" && content.startsWith("data:image/")) {
@@ -2232,7 +2257,7 @@ if (fileName.toLowerCase().endsWith(".zip") && window.JSZip) {
     const blob = await zip.generateAsync({ type: "blob" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = userFilename;
+    a.download = `${projName}.zip`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -2242,22 +2267,22 @@ if (fileName.toLowerCase().endsWith(".zip") && window.JSZip) {
 
  function downloadSingleFile(projName, fileName) {
  if (!projects[projName] || projects[projName][fileName] === undefined) return;
-if (projName === activeProject && fileName === activeFile && isTextEditorActive()) {
- projects[projName][fileName] = editor.getValue();
+ if (projName === activeProject && fileName === activeFile && isTextEditorActive()) {
+  projects[projName][fileName] = editor.getValue();
  }
  const content = projects[projName][fileName];
- const a = document.createElement("a");
  if (isImageFileName(fileName) && typeof content === "string" && content.startsWith("data:image/")) {
- a.href = content;
+  const a = document.createElement("a");
+  a.href = content;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
  } else {
- const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
- a.href = URL.createObjectURL(blob);
+  const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+  safeTriggerDownload(blob, fileName, content);
  }
- a.download = fileName;
- document.body.appendChild(a);
- a.click();
- document.body.removeChild(a);
- }
+}
 
  function renameFolder(oldName) {
  const n = prompt('New folder name:', oldName);
@@ -4367,7 +4392,7 @@ async function saveSelfHTML() {
 
   const embeddedScript = docClone.querySelector("#embedded-projects");
   if (embeddedScript) {
-    embeddedScript.textContent = "\n" + JSON.stringify(projectsToSave, null, 2) + "\n";
+    embeddedScript.textContent = "\n" + JSON.stringify(projectsToSave, null, 2).replace(/<\/script/gi, "<\\/script") + "\n";
   }
 
   const outputDiv = docClone.querySelector("#output");
@@ -4436,22 +4461,86 @@ async function saveSelfHTML() {
   }
   const filename = userFilename;
 
+  const clonedBody = docClone.querySelector("body");
+  if (clonedBody) {
+    clonedBody.classList.add("essentials-mode");
+  }
+  const modeToggleClone = docClone.querySelector("#mode-toggle-btn");
+  if (modeToggleClone) {
+    modeToggleClone.textContent = "🛠️ Full Tools";
+  }
+
   const updatedHTML = "<!DOCTYPE html>\n" + docClone.outerHTML;
   const blob = new Blob([updatedHTML], { type: "text/html" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = filename;
-
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(a.href);
+  safeTriggerDownload(blob, filename, updatedHTML);
 
   hasUnsavedChanges = false;
 }
 
 
- function switchOutputTab(tabName) {
+ 
+
+function isInsideRestrictedIframe() {
+  try {
+    return window.self !== window.top;
+  } catch (e) {
+    return true; // Cross-origin iframe (e.g., Google Sites)
+  }
+}
+
+function showExportModal(title, description, textContent, filenameHint) {
+  const modal = document.getElementById("export-modal");
+  const titleEl = document.getElementById("export-modal-title");
+  const descEl = document.getElementById("export-modal-desc");
+  const textarea = document.getElementById("export-modal-textarea");
+  const copyBtn = document.getElementById("export-modal-copy-btn");
+
+  titleEl.textContent = title;
+  descEl.textContent = description + (filenameHint ? ` (Recommended filename: ${filenameHint})` : "");
+  textarea.value = textContent;
+  modal.style.display = "flex";
+
+  copyBtn.textContent = "📋 Copy to Clipboard";
+  copyBtn.onclick = async () => {
+    textarea.select();
+    textarea.setSelectionRange(0, textarea.value.length);
+    try {
+      await navigator.clipboard.writeText(textContent);
+      copyBtn.textContent = "✅ Copied!";
+    } catch (err) {
+      try {
+        document.execCommand("copy");
+        copyBtn.textContent = "✅ Copied!";
+      } catch (e) {
+        copyBtn.textContent = "Press Ctrl+C / Cmd+C";
+      }
+    }
+    setTimeout(() => { copyBtn.textContent = "📋 Copy to Clipboard"; }, 2500);
+  };
+}
+
+function safeTriggerDownload(blob, filename, fallbackText = null) {
+  if (isInsideRestrictedIframe() && typeof fallbackText === "string") {
+    showExportModal(
+      "Save / Copy Export",
+      "Your browser or host (such as Google Sites) blocked the direct file download. Copy the content below and save it locally:",
+      fallbackText,
+      filename
+    );
+    return false;
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  return true;
+}
+
+function switchOutputTab(tabName) {
  const outDiv = document.getElementById("output");
  const visDiv = document.getElementById("visual-output-pane");
  const consoleBtn = document.getElementById("tab-console-btn");
