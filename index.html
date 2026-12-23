@@ -1384,8 +1384,8 @@ async function downloadAllProjectsAsZip() {
   const dateString = `${yy}${mm}${dd}`;
 
   const defaultName = `java_projects_${dateString}.zip`;
-  let userFilename = prompt("Enter a filename for the exported ZIP archive:", defaultName);
-  if (userFilename === null) return; // User clicked Cancel
+  let userFilename = await requestFilename("Enter a filename for the exported ZIP archive:", defaultName);
+  if (userFilename === null) return;
 
   userFilename = userFilename.trim() || defaultName;
   if (!userFilename.toLowerCase().endsWith(".zip")) {
@@ -2212,8 +2212,8 @@ if (fileName.toLowerCase().endsWith(".zip") && window.JSZip) {
     }
 
     const defaultName = `${projName}.zip`;
-    let userFilename = prompt("Enter a filename for the exported ZIP archive:", defaultName);
-    if (userFilename === null) return; // User clicked Cancel
+    let userFilename = await requestFilename("Enter a filename for the exported ZIP archive:", defaultName);
+    if (userFilename === null) return;
 
     userFilename = userFilename.trim() || defaultName;
     if (!userFilename.toLowerCase().endsWith(".zip")) {
@@ -4278,7 +4278,56 @@ async function runCode(overrideCode = null) {
  });
  }
 
-function saveSelfHTML() {
+
+ function requestFilename(promptText, defaultName) {
+  return new Promise((resolve) => {
+    const modal = document.getElementById("input-modal");
+    const label = document.getElementById("input-modal-prompt");
+    const inputField = document.getElementById("input-modal-field");
+    const submitBtn = document.getElementById("input-modal-submit");
+
+    // If modal is missing for any reason, fall back straight to the default name
+    if (!modal || !label || !inputField || !submitBtn) {
+      resolve(defaultName);
+      return;
+    }
+
+    label.textContent = promptText;
+    inputField.value = defaultName;
+    modal.style.display = "flex";
+
+    setTimeout(() => {
+      inputField.focus();
+      inputField.select();
+    }, 50);
+
+    const cleanup = () => {
+      modal.style.display = "none";
+      submitBtn.removeEventListener("click", handleSubmit);
+      inputField.removeEventListener("keydown", handleKeyDown);
+    };
+
+    const handleSubmit = () => {
+      const val = inputField.value.trim() || defaultName;
+      cleanup();
+      resolve(val);
+    };
+
+    const handleKeyDown = (e) => {
+      if (e.key === "Enter") {
+        handleSubmit();
+      } else if (e.key === "Escape") {
+        cleanup();
+        resolve(null);
+      }
+    };
+
+    submitBtn.addEventListener("click", handleSubmit);
+    inputField.addEventListener("keydown", handleKeyDown);
+  });
+}
+
+async function saveSelfHTML() {
   if (projects[activeProject] && projects[activeProject][activeFile] !== undefined && isTextEditorActive()) {
     projects[activeProject][activeFile] = editor.getValue();
   }
@@ -4378,8 +4427,8 @@ function saveSelfHTML() {
   const dateString = `${yy}${mm}${dd}`;
 
   const defaultName = `java_ide_${dateString}.html`;
-  let userFilename = prompt("Enter a filename for the saved IDE state:", defaultName);
-  if (userFilename === null) return; // User clicked Cancel
+  let userFilename = await requestFilename("Enter a filename for the saved IDE state:", defaultName);
+  if (userFilename === null) return; // User pressed Escape
 
   userFilename = userFilename.trim() || defaultName;
   if (!userFilename.toLowerCase().endsWith(".html")) {
