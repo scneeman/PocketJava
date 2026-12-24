@@ -4678,15 +4678,6 @@ function showExportModal(title, description, textContent, filenameHint) {
 }
 
 function safeTriggerDownload(blob, filename, fallbackText = null) {
-  if (isInsideRestrictedIframe() && typeof fallbackText === "string") {
-    showExportModal(
-      "Save / Copy Export",
-      "Your browser or host (such as Google Sites) blocked the direct file download. Copy the content below and save it locally:",
-      fallbackText,
-      filename
-    );
-    return false;
-  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -4694,7 +4685,7 @@ function safeTriggerDownload(blob, filename, fallbackText = null) {
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
   return true;
 }
 
