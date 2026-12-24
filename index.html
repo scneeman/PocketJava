@@ -1094,7 +1094,7 @@ body.light-mode .lesson-code-card pre { color: #212529; }
  <button id="continue-btn" class="debug-btn continue-btn" onclick="debugContinue()" style="display: none;" title="Resume Until Next Breakpoint (F8)">▶▶ Continue (F8)</button>
  <button id="stop-btn" class="stop-btn" onclick="stopCode()" style="display: none;">⏹ Stop</button>
   <button class="secondary" id="save-state-btn" onclick="saveSelfHTML()">
-  <span id="unsaved-dot" title="Unsaved changes" style="display: none; width: 9px; height: 9px; background: #f70c0c; border-radius: 50%; margin-right: 6px; vertical-align: middle;"></span>
+  <span id="unsaved-dot" title="Unsaved changes" style="display: none; width: 9px; height: 9px; background: rgb(247, 12, 12); border-radius: 50%; margin-right: 6px; vertical-align: middle;"></span>
   💾 Save IDE State (.html)
 </button> </div>
  </header>
@@ -1116,8 +1116,8 @@ body.light-mode .lesson-code-card pre { color: #212529; }
 
  <div class="resizer" id="resizer-1"></div>
 
- <div id="context-menu" class="context-menu" style="display: none;">
- <div id="ctx-download" class="context-menu-item">⬇️ Download</div>
+ <div id="context-menu" class="context-menu" style="display: none; top: 135px; left: 144px;">
+ <div id="ctx-download" class="context-menu-item">⬇️ Download Project (.zip)</div>
  <div id="ctx-rename" class="context-menu-item">✏️ Rename</div>
  <div id="ctx-delete" class="context-menu-item danger">🗑️ Delete</div>
  </div>
@@ -1218,7 +1218,7 @@ body.light-mode .lesson-code-card pre { color: #212529; }
    <p id="export-modal-desc" style="font-size: 12.5px; color: #f8f8f2; line-height: 1.4;">
     Your browser or host (such as Google Sites) blocked the direct file download. Copy the content below and save it locally:
    </p>
-   <textarea id="export-modal-textarea" readonly style="width: 100%; height: 220px; background: #191a21; color: #f8f8f2; border: 1px solid #6272a4; border-radius: 4px; padding: 8px; font-family: monospace; font-size: 12px; resize: vertical;"></textarea>
+   <textarea id="export-modal-textarea" readonly="" style="width: 100%; height: 220px; background: #191a21; color: #f8f8f2; border: 1px solid #6272a4; border-radius: 4px; padding: 8px; font-family: monospace; font-size: 12px; resize: vertical;"></textarea>
    <div style="display: flex; gap: 8px; justify-content: flex-end;">
     <button id="export-modal-copy-btn" style="background: #50fa7b; color: #282a36; padding: 6px 14px; border-radius: 4px; border: none; font-weight: bold; cursor: pointer;">📋 Copy to Clipboard</button>
    </div>
@@ -1232,7 +1232,7 @@ body.light-mode .lesson-code-card pre { color: #212529; }
       You have had unsaved changes for <strong>8 minutes</strong>. Save your IDE state so you don't lose your progress!
     </p>
     <div style="display: flex; gap: 8px; justify-content: center; margin-top: 4px;">
-      <button onclick="dismissSaveReminder()" class="theme-btn">Remind Me in 10 Min</button>
+      <button onclick="dismissSaveReminder()" class="theme-btn">Remind Me in 8 Minutes</button>
       <button onclick="saveFromReminder()" class="secondary">💾 Save Now</button>
     </div>
   </div>
@@ -4758,6 +4758,7 @@ function switchOutputTab(tabName) {
 
  initEngine();
  </script>
+
 
 
 
