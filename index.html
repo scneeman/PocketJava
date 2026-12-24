@@ -244,6 +244,17 @@ body.light-mode .file-item.drag-over-bottom {
  border-bottom-color: #0d6efd;
  }
 
+ body.light-mode #save-reminder-modal > div {
+  background: #ffffff !important;
+  border-color: #b45309 !important;
+}
+body.light-mode #save-reminder-modal h3 {
+  color: #b45309 !important;
+}
+body.light-mode #save-reminder-modal p {
+  color: #212529 !important;
+}
+
  .folder-header {
  padding: 8px 12px;
  background: #343746;
@@ -1076,13 +1087,16 @@ body.light-mode .lesson-code-card pre { color: #212529; }
  <span id="status" class="status" style="color: rgb(241, 250, 140);" data-state="loading">Initializing Java Engine...</span>
  <div class="toolbar">
 <button id="mode-toggle-btn" class="theme-btn" onclick="toggleIdeMode()" title="Switch to Full Tools (Breakpoints, Replace, Variables, Copy/Clear)">🛠️ Full Tools</button>
+<button id="save-timer-toggle-btn" class="theme-btn full-tool-only" onclick="toggleSaveReminder()" title="Toggle unsaved work reminder">🔔 Save Timer: ON</button>
  <button id="theme-toggle-btn" class="theme-btn" onclick="toggleTheme()" title="Switch Theme">☀️ Light Mode</button>
  <button id="run-btn" onclick="runCode()" disabled="">▶ Run Main</button>
  <button id="step-btn" class="debug-btn" onclick="debugStep()" style="display: none;" title="Execute Current Line and Pause on Next (F10)">⏭ Step (F10)</button>
  <button id="continue-btn" class="debug-btn continue-btn" onclick="debugContinue()" style="display: none;" title="Resume Until Next Breakpoint (F8)">▶▶ Continue (F8)</button>
  <button id="stop-btn" class="stop-btn" onclick="stopCode()" style="display: none;">⏹ Stop</button>
- <button class="secondary" onclick="saveSelfHTML()">💾 Save IDE State (.html)</button>
- </div>
+  <button class="secondary" id="save-state-btn" onclick="saveSelfHTML()">
+  <span id="unsaved-dot" title="Unsaved changes" style="display: none; width: 9px; height: 9px; background: #f70c0c; border-radius: 50%; margin-right: 6px; vertical-align: middle;"></span>
+  💾 Save IDE State (.html)
+</button> </div>
  </header>
 
  <div class="main-container">
@@ -1210,6 +1224,19 @@ body.light-mode .lesson-code-card pre { color: #212529; }
    </div>
   </div>
  </div>
+
+ <div id="save-reminder-modal" style="display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); align-items: center; justify-content: center; z-index: 10001;">
+  <div style="background: #282a36; border: 1px solid #f1fa8c; padding: 20px; border-radius: 8px; width: min(380px, 90vw); display: flex; flex-direction: column; gap: 12px; text-align: center;">
+    <h3 style="color: #f1fa8c; margin: 0; font-size: 1.05rem;">⏰ Unsaved Work Reminder</h3>
+    <p style="font-size: 0.9rem; color: #f8f8f2; line-height: 1.45;">
+      You have had unsaved changes for <strong>8 minutes</strong>. Save your IDE state so you don't lose your progress!
+    </p>
+    <div style="display: flex; gap: 8px; justify-content: center; margin-top: 4px;">
+      <button onclick="dismissSaveReminder()" class="theme-btn">Remind Me in 10 Min</button>
+      <button onclick="saveFromReminder()" class="secondary">💾 Save Now</button>
+    </div>
+  </div>
+</div>
 
 <!-- embedded projects here -->
 
@@ -1449,9 +1476,83 @@ async function downloadAllProjectsAsZip() {
  let outputFontSize = 14;
  let hasUnsavedChanges = false;
 
+ let saveReminderEnabled = true;
+let saveReminderTimer = null;
+const SAVE_REMINDER_MS = 8 * 60 * 1000; // 8 minutes (use 5000 temporarily to test!)
+
+function clearSaveReminderTimer() {
+  if (saveReminderTimer) {
+    clearTimeout(saveReminderTimer);
+    saveReminderTimer = null;
+  }
+}
+
+function startSaveReminderTimer() {
+  clearSaveReminderTimer();
+  if (!saveReminderEnabled || !hasUnsavedChanges) return;
+
+  saveReminderTimer = setTimeout(() => {
+    if (saveReminderEnabled && hasUnsavedChanges) {
+      const modal = document.getElementById("save-reminder-modal");
+      if (modal) modal.style.display = "flex";
+    }
+  }, SAVE_REMINDER_MS);
+}
+
+function toggleSaveReminder() {
+  saveReminderEnabled = !saveReminderEnabled;
+  const btn = document.getElementById("save-timer-toggle-btn");
+  if (btn) {
+    btn.textContent = saveReminderEnabled ? "🔔 Save Timer: ON" : "🔕 Save Timer: OFF";
+  }
+
+  if (saveReminderEnabled) {
+    if (hasUnsavedChanges) startSaveReminderTimer();
+  } else {
+    clearSaveReminderTimer();
+    const modal = document.getElementById("save-reminder-modal");
+    if (modal) modal.style.display = "none";
+  }
+}
+
+function dismissSaveReminder() {
+  const modal = document.getElementById("save-reminder-modal");
+  if (modal) modal.style.display = "none";
+  // Restart the 10-minute countdown since they chose to keep working
+  startSaveReminderTimer();
+}
+
+function saveFromReminder() {
+  const modal = document.getElementById("save-reminder-modal");
+  if (modal) modal.style.display = "none";
+  saveSelfHTML();
+}
+
+function setUnsavedChanges(flag) {
+  hasUnsavedChanges = flag;
+  const dot = document.getElementById("unsaved-dot");
+  if (dot) {
+    dot.style.display = flag ? "inline-block" : "none";
+  }
+
+  if (flag) {
+    // Only start the timer if one isn't already running,
+    // so continuous typing doesn't keep resetting the 10-minute clock
+    if (saveReminderEnabled && !saveReminderTimer) {
+      startSaveReminderTimer();
+    }
+  } else {
+    clearSaveReminderTimer();
+    const modal = document.getElementById("save-reminder-modal");
+    if (modal) modal.style.display = "none";
+  }
+}
+
  window.__javaExecState = {
  stopRequested: false
  };
+
+
 
  function stopCode() {
  window.__javaExecState.stopRequested = true;
@@ -2054,7 +2155,7 @@ editor.on("inputRead", function(cm, change) {
 
  activeProject = cleanName;
  activeFile = "Main.java";
- hasUnsavedChanges = true;
+ setUnsavedChanges(true);
 
  displayActiveFileInEditor();
  renderSidebar();
@@ -2083,7 +2184,7 @@ editor.on("inputRead", function(cm, change) {
  } else {
  projects[targetProject][fileName] = "";
  }
- hasUnsavedChanges = true;
+ setUnsavedChanges(true);
  collapsedFolders[targetProject] = false;
  switchFile(targetProject, fileName);
  }
@@ -2186,7 +2287,7 @@ if (fileName.toLowerCase().endsWith(".zip") && window.JSZip) {
  ? "Main.java"
  : Object.keys(projects[lastImportedFolder])[0];
  switchFile(lastImportedFolder, firstFile);
- hasUnsavedChanges = true;
+ setUnsavedChanges(true);
  }
  } else {
  // Case 2: Single-project ZIP (all files at the root of the ZIP)
@@ -2200,7 +2301,7 @@ if (fileName.toLowerCase().endsWith(".zip") && window.JSZip) {
  collapsedFolders[folderName] = false;
  const firstFile = importedFiles["Main.java"] ? "Main.java" : Object.keys(importedFiles)[0];
  switchFile(folderName, firstFile);
- hasUnsavedChanges = true;
+ setUnsavedChanges(true);
  }
  }
  } catch (err) {
@@ -2221,7 +2322,7 @@ if (fileName.toLowerCase().endsWith(".zip") && window.JSZip) {
  const reader = new FileReader();
  reader.onload = (e) => {
  projects[targetProject][fileName] = e.target.result;
- hasUnsavedChanges = true;
+ setUnsavedChanges(true);
  switchFile(targetProject, fileName);
  resolve();
  };
@@ -2302,7 +2403,7 @@ if (fileName.toLowerCase().endsWith(".zip") && window.JSZip) {
  }
 
  if (activeProject === oldName) activeProject = cleanName;
- hasUnsavedChanges = true;
+ setUnsavedChanges(true);
  renderSidebar();
  updateHeader();
  }
@@ -2320,7 +2421,7 @@ if (fileName.toLowerCase().endsWith(".zip") && window.JSZip) {
  projects[folder] = updatedFiles;
 
  if (activeProject === folder && activeFile === oldName) activeFile = cleanName;
- hasUnsavedChanges = true;
+ setUnsavedChanges(true);
  renderSidebar();
  displayActiveFileInEditor();
  updateHeader();
@@ -2344,7 +2445,7 @@ if (fileName.toLowerCase().endsWith(".zip") && window.JSZip) {
  editor.setValue("// No active Java projects.");
  editor.clearHistory();
  }
- hasUnsavedChanges = true;
+ setUnsavedChanges(true);
  renderSidebar();
  updateHeader();
  updateRunButtonState();
@@ -2366,7 +2467,7 @@ if (fileName.toLowerCase().endsWith(".zip") && window.JSZip) {
  editor.clearHistory();
  }
  }
- hasUnsavedChanges = true;
+ setUnsavedChanges(true);
  renderSidebar();
  updateHeader();
  updateRunButtonState();
@@ -2423,7 +2524,7 @@ if (fileName.toLowerCase().endsWith(".zip") && window.JSZip) {
  entries.splice(targetIndex, 0, movedEntry);
 
  projects = Object.fromEntries(entries);
- hasUnsavedChanges = true;
+ setUnsavedChanges(true);
  renderSidebar();
  }
 
@@ -2444,7 +2545,7 @@ function reorderFiles(projName, sourceFile, targetFile, insertAfter) {
  entries.splice(targetIndex, 0, movedEntry);
 
  projects[projName] = Object.fromEntries(entries);
- hasUnsavedChanges = true;
+ setUnsavedChanges(true);
  renderSidebar();
 }
 
@@ -2682,7 +2783,7 @@ editor.on("change", (cm, change) => {
    if (projects[activeProject] && projects[activeProject][activeFile] !== undefined && isTextEditorActive()) {
      projects[activeProject][activeFile] = editor.getValue();
      if (change.origin !== "setValue") {
-       hasUnsavedChanges = true;
+       setUnsavedChanges(true);
      }
    }
  });
@@ -4411,6 +4512,15 @@ async function saveSelfHTML() {
   const stopBtn = docClone.querySelector("#stop-btn");
   if (stopBtn) stopBtn.style.display = "none";
 
+  const dotClone = docClone.querySelector("#unsaved-dot");
+  if (dotClone) dotClone.style.display = "none";
+
+  const reminderClone = docClone.querySelector("#save-reminder-modal");
+  if (reminderClone) reminderClone.style.display = "none";
+
+  const timerBtnClone = docClone.querySelector("#save-timer-toggle-btn");
+  if (timerBtnClone) timerBtnClone.textContent = "🔔 Save Timer: ON";
+
   const traceContainer = docClone.querySelector("#trace-container");
   if (traceContainer) traceContainer.style.display = "none";
 
@@ -4474,7 +4584,7 @@ async function saveSelfHTML() {
   const blob = new Blob([updatedHTML], { type: "text/html" });
   safeTriggerDownload(blob, filename, updatedHTML);
 
-  hasUnsavedChanges = false;
+  setUnsavedChanges(false);
 }
 
 
