@@ -1322,63 +1322,80 @@ function toggleLessonEditMode() {
   }
 }
 
-function renderLessonContent(rawText) {
-  const container = document.getElementById("lesson-preview-pane");
-  if (!container) return;
-  container.innerHTML = "";
-  container.style.fontSize = editorFontSize + "px";
+    function renderLessonContent(rawText) {
+      const container = document.getElementById("lesson-preview-pane");
+      if (!container) return;
+      container.innerHTML = "";
+      container.style.fontSize = editorFontSize + "px";
 
-  const regex = /```java\s*\n([\s\S]*?)```/gi;
-  let lastIndex = 0;
-  let match;
-  let snippetIndex = 0;
+      const regex = /```java\s*\n([\s\S]*?)```/gi;
+      let lastIndex = 0;
+      let match;
+      let snippetIndex = 0;
 
-  const appendTextBlock = (text) => {
-    const trimmed = text.trim();
-    if (!trimmed) return;
-    const lines = trimmed.split("\n");
-    let out = "";
-    for (const line of lines) {
-      let safe = escapeHtml(line)
-        .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
-        .replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
-      if (safe.startsWith("### ")) out += `<h3>${safe.slice(4)}</h3>`;
-      else if (safe.startsWith("## ")) out += `<h2>${safe.slice(3)}</h2>`;
-      else if (safe.startsWith("# ")) out += `<h1>${safe.slice(2)}</h1>`;
-      else if (safe.trim() === "") out += "<br>";
-      else out += `<p>${safe}</p>`;
-    }
-    const div = document.createElement("div");
-    div.innerHTML = out;
-    container.appendChild(div);
-  };
+      const appendTextBlock = (text) => {
+        const trimmed = text.trim();
+        if (!trimmed) return;
+        const lines = trimmed.split("\n");
+        let out = "";
+        for (const line of lines) {
+          let safe = escapeHtml(line)
+            .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
+            .replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
+          if (safe.startsWith("### ")) out += `<h3>${safe.slice(4)}</h3>`;
+          else if (safe.startsWith("## ")) out += `<h2>${safe.slice(3)}</h2>`;
+          else if (safe.startsWith("# ")) out += `<h1>${safe.slice(2)}</h1>`;
+          else if (safe.trim() === "") out += "<br>";
+          else out += `<p>${safe}</p>`;
+        }
+        const div = document.createElement("div");
+        div.innerHTML = out;
+        container.appendChild(div);
+      };
 
-  while ((match = regex.exec(rawText)) !== null) {
-    appendTextBlock(rawText.slice(lastIndex, match.index));
-    snippetIndex++;
-    const rawSnippet = match[1].replace(/\n$/, "");
-    const codeSnippet = (typeof normalizeJavaIndentation === 'function')
-      ? normalizeJavaIndentation(rawSnippet)
-      : rawSnippet;
+      // Helper: replaces the Nth ```java ... ``` block inside the active .md file
+      const updateSnippetInMarkdown = (targetIndex, newCode) => {
+        if (!projects[activeProject] || projects[activeProject][activeFile] === undefined) return;
+        let currentIdx = 0;
+        const blockRegex = /(```java\s*\n)([\s\S]*?)(```)/gi;
+        projects[activeProject][activeFile] = projects[activeProject][activeFile].replace(
+          blockRegex,
+          (fullMatch, openFence, _oldCode, closeFence) => {
+            currentIdx++;
+            if (currentIdx === targetIndex) {
+              const cleanCode = newCode.endsWith("\n") ? newCode : newCode + "\n";
+              return openFence + cleanCode + closeFence;
+            }
+            return fullMatch;
+          }
+        );
+        setUnsavedChanges(true);
+      };
 
-    const card = document.createElement("div");
-    card.className = "lesson-code-card";
+      while ((match = regex.exec(rawText)) !== null) {
+        appendTextBlock(rawText.slice(lastIndex, match.index));
+        snippetIndex++;
+        const thisSnippetIndex = snippetIndex; // Lock index for closures
+        const rawSnippet = match[1].replace(/\n$/, "");
+        const codeSnippet = (typeof normalizeJavaIndentation === 'function')
+          ? normalizeJavaIndentation(rawSnippet)
+          : rawSnippet;
 
-    const header = document.createElement("div");
-    header.className = "lesson-code-header";
-    header.innerHTML = `<span>Java Example #${snippetIndex}</span>`;
+        const card = document.createElement("div");
+        card.className = "lesson-code-card";
 
-    const runBtn = document.createElement("button");
-    runBtn.className = "lesson-run-btn";
-    runBtn.textContent = "▶ Run";
-    runBtn.disabled = !(typeof isJavaReady !== 'undefined' && isJavaReady && !(typeof isCodeRunning !== 'undefined' && isCodeRunning));
-    runBtn.onclick = () => {
-      if (typeof runCode === 'function') runCode(codeSnippet);
-    };
+        const header = document.createElement("div");
+        header.className = "lesson-code-header";
+        header.innerHTML = `<span>Java Example #${thisSnippetIndex}</span>`;
 
-    header.appendChild(runBtn);
+        const runBtn = document.createElement("button");
+        runBtn.className = "lesson-run-btn";
+        runBtn.textContent = "▶ Run";
+        runBtn.disabled = !(typeof isJavaReady !== 'undefined' && isJavaReady && !(typeof isCodeRunning !== 'undefined' && isCodeRunning));
 
-	const codeWrap = document.createElement("div");
+        header.appendChild(runBtn);
+
+        const codeWrap = document.createElement("div");
         codeWrap.className = "lesson-cm-wrap";
         card.appendChild(header);
         card.appendChild(codeWrap);
@@ -1389,18 +1406,49 @@ function renderLessonContent(rawText) {
           value: codeSnippet,
           mode: "text/x-java",
           theme: isLight ? "default" : "dracula",
-          readOnly: true,
-          lineNumbers: false,
-          viewportMargin: Infinity
+          readOnly: false, // <-- Now editable!
+          lineNumbers: true, // <-- Helpful for Java syntax/semicolon errors
+          indentUnit: 4,
+          tabSize: 4,
+          indentWithTabs: false,
+          autoCloseBrackets: true,
+          viewportMargin: Infinity,
+          extraKeys: {
+            "Tab": function(cm) {
+              if (cm.somethingSelected()) {
+                cm.indentSelection("add");
+              } else {
+                cm.replaceSelection("    ", "end", "+input");
+              }
+            },
+            "Shift-Tab": function(cm) {
+              cm.indentSelection("subtract");
+            },
+            "Ctrl-/": "toggleComment",
+            "Cmd-/": "toggleComment"
+          }
         });
-    cmSnippet.getWrapperElement().style.fontSize = editorFontSize + "px";
-    cmSnippet.refresh();
+        cmSnippet.getWrapperElement().style.fontSize = editorFontSize + "px";
+        cmSnippet.refresh();
 
-    lastIndex = regex.lastIndex;
-  }
+        // Run the CURRENT edited code, not the original snippet
+        runBtn.onclick = () => {
+          if (typeof runCode === 'function') runCode(cmSnippet.getValue());
+        };
 
-  appendTextBlock(rawText.slice(lastIndex));
-}
+        // Sync edits back into the .md file & trigger the unsaved changes dot
+        cmSnippet.on("change", (cm, change) => {
+          if (change.origin !== "setValue") {
+            updateSnippetInMarkdown(thisSnippetIndex, cm.getValue());
+          }
+        });
+
+        lastIndex = regex.lastIndex;
+      }
+
+      appendTextBlock(rawText.slice(lastIndex));
+    }
+
 
 async function downloadAllProjectsAsZip() {
   if (typeof projects === 'undefined') return;
