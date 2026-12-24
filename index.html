@@ -1,5 +1,607 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8">
+<html lang="en"><head><base href="https://979639953-atari-embeds.googleusercontent.com/embeds/e9f004d2045d8d685e0d30ff495060e5/inner-frame-minified.html?jsh=m%3B%2F_%2Fscs%2Fabc-static%2F_%2Fjs%2Fk%3Dgapi.lb.en.smUXTMp7CeY.O%2Fd%3D1%2Frs%3DAHpOoo_-UMASGI-dbLvJPxfO6N46l3l46A%2Fm%3D__features__" target="_blank">
+      <script>
+        (function() {
+          if (window.__atariInitRender) {
+            window.__atariInitRender(false);
+            return;
+          }
+          var isLiquid = false;
+          var guardsInstalled = false;
+          var LOCAL_DOWNLOAD_URL_RE = /^(?:blob|data):/i;
+          var PROTOCOL_RELATIVE_RE = /^[\/\\]{2}/;
+          var FORBIDDEN_TAG_RE = /^(?:iframe|frame|object|embed)$/i;
+          var XLINK_NS = 'http://www.w3.org/1999/xlink';
+          var origPreventDefault = Event.prototype.preventDefault;
+          var origStopPropagation = Event.prototype.stopPropagation;
+          var origStopImmediatePropagation =
+              Event.prototype.stopImmediatePropagation;
+          var origAddEventListener = EventTarget.prototype.addEventListener;
+          var origRemoveEventListener =
+              EventTarget.prototype.removeEventListener;
+          var origWindowStop = window.stop ? window.stop.bind(window) : null;
+          var origElementRemove = Element.prototype.remove;
+          var origGetAttribute = Element.prototype.getAttribute;
+          var origGetAttributeNS = Element.prototype.getAttributeNS;
+          var origHasAttribute = Element.prototype.hasAttribute;
+          var origHasAttributeNS = Element.prototype.hasAttributeNS;
+          var origSetAttribute = Element.prototype.setAttribute;
+          var origSetAttributeNS = Element.prototype.setAttributeNS;
+          var origSetAttributeNode = Element.prototype.setAttributeNode;
+          var origSetAttributeNodeNS = Element.prototype.setAttributeNodeNS;
+          var origRemoveAttribute = Element.prototype.removeAttribute;
+          var origRemoveAttributeNS = Element.prototype.removeAttributeNS;
+          var origComposedPath = Event.prototype.composedPath;
+          var origCreateElement = Document.prototype.createElement;
+          var origCreateElementNS = Document.prototype.createElementNS;
+          var validatingEvents =
+              typeof WeakSet !== 'undefined' ? new WeakSet() : null;
+          var activeDeferredListeners = null;
+          var inProgrammaticClick = 0;
+
+          function isLinkElement(el) {
+            var tag = el && el.tagName && el.tagName.toLowerCase();
+            return tag === 'a' || tag === 'area';
+          }
+
+          function hasLinkHref(link) {
+            return origHasAttribute.call(link, 'href') ||
+                origHasAttributeNS.call(link, XLINK_NS, 'href');
+          }
+
+          // Returns the href of an HTML or SVG link, which may only have the
+          // legacy xlink:href attribute.
+          function getLinkHref(link) {
+            return origGetAttribute.call(link, 'href') ||
+                origGetAttributeNS.call(link, XLINK_NS, 'href');
+          }
+
+          function removeLinkHref(link) {
+            origRemoveAttribute.call(link, 'href');
+            origRemoveAttributeNS.call(link, XLINK_NS, 'href');
+          }
+
+          // Returns whether the link downloads a file that the app created,
+          // which doesn't send data to other sites.
+          function isLocalDownloadLink(link, href) {
+            return origHasAttribute.call(link, 'download') &&
+                LOCAL_DOWNLOAD_URL_RE.test(href);
+          }
+
+          function isRefreshValue(val) {
+            return String(val || '').trim().toLowerCase() === 'refresh';
+          }
+
+          function purgeMetaRefresh(root) {
+            if (!root || !root.querySelectorAll) return;
+            var metas = root.querySelectorAll('meta[http-equiv]');
+            for (var i = 0; i < metas.length; i++) {
+              if (isRefreshValue(
+                  origGetAttribute.call(metas[i], 'http-equiv'))) {
+                origElementRemove.call(metas[i]);
+              }
+            }
+            var frames = root.querySelectorAll('iframe, frame, object, embed');
+            for (var j = 0; j < frames.length; j++) {
+              origElementRemove.call(frames[j]);
+            }
+          }
+
+          function getParentOrHost(node) {
+            if (!node) return null;
+            if (node.parentElement) return node.parentElement;
+            var parent = node.parentNode;
+            return parent && parent.host ? parent.host : null;
+          }
+
+          function findLinkFromNode(startNode, requireHref) {
+            var el = startNode;
+            while (el && el !== document) {
+              if (isLinkElement(el) && (!requireHref || hasLinkHref(el))) {
+                return el;
+              }
+              el = getParentOrHost(el);
+            }
+            return null;
+          }
+
+          function findLinkFromEvent(e) {
+            if (origComposedPath) {
+              try {
+                var path = origComposedPath.call(e);
+                for (var i = 0; i < path.length; i++) {
+                  var node = path[i];
+                  if (isLinkElement(node) && hasLinkHref(node)) {
+                    return node;
+                  }
+                }
+              } catch (err) {}
+            }
+            return findLinkFromNode(e.target, true);
+          }
+
+          // Keeps the app from opening popups, navigating its frame, and
+          // adding meta refresh tags. document.open() keeps the window, its
+          // prototypes, and the document, so these are installed once per
+          // frame rather than on every render.
+          function installNavigationGuards() {
+            try {
+              Object.defineProperty(window, 'open', {
+                value: function() {
+                  return null;
+                },
+                writable: false,
+                configurable: false
+              });
+            } catch (err) {
+              window.open = function() {
+                return null;
+              };
+            }
+            if (window.navigation && window.navigation.addEventListener) {
+              origAddEventListener.call(
+                  window.navigation, 'navigate', function(e) {
+                    if (!e.cancelable || e.destination.sameDocument) return;
+                    if (e.downloadRequest !== null &&
+                        LOCAL_DOWNLOAD_URL_RE.test(e.destination.url)) {
+                      return;
+                    }
+                    origPreventDefault.call(e);
+                  }, true);
+            }
+            var iframeWinDesc = typeof HTMLIFrameElement !== 'undefined' &&
+                Object.getOwnPropertyDescriptor(
+                    HTMLIFrameElement.prototype, 'contentWindow');
+            if (iframeWinDesc && iframeWinDesc.get) {
+              Object.defineProperty(
+                  HTMLIFrameElement.prototype, 'contentWindow', {
+                    get: function() {
+                      return null;
+                    },
+                    configurable: false,
+                    enumerable: true
+                  });
+            }
+            var iframeDocDesc = typeof HTMLIFrameElement !== 'undefined' &&
+                Object.getOwnPropertyDescriptor(
+                    HTMLIFrameElement.prototype, 'contentDocument');
+            if (iframeDocDesc && iframeDocDesc.get) {
+              Object.defineProperty(
+                  HTMLIFrameElement.prototype, 'contentDocument', {
+                    get: function() {
+                      return null;
+                    },
+                    configurable: false,
+                    enumerable: true
+                  });
+            }
+            Document.prototype.createElement = function(tagName, options) {
+              if (FORBIDDEN_TAG_RE.test(String(tagName || ''))) {
+                return origCreateElement.call(this, 'div', options);
+              }
+              return origCreateElement.apply(this, arguments);
+            };
+            if (origCreateElementNS) {
+              Document.prototype.createElementNS = function(ns, qName, opts) {
+                var local = String(qName || '').split(':').pop();
+                if (FORBIDDEN_TAG_RE.test(local)) {
+                  return origCreateElement.call(this, 'div');
+                }
+                return origCreateElementNS.apply(this, arguments);
+              };
+            }
+            var origClick = HTMLElement.prototype.click;
+            HTMLElement.prototype.click = function() {
+              var link = findLinkFromNode(this, true);
+              if (link) {
+                var clickHref = (getLinkHref(link) || '').trim();
+                if (!clickHref.startsWith('#') &&
+                    !isLocalDownloadLink(link, clickHref)) {
+                  return;
+                }
+              }
+              inProgrammaticClick++;
+              try {
+                return origClick.apply(this, arguments);
+              } finally {
+                inProgrammaticClick--;
+              }
+            };
+            function isMetaRefreshAttr(el, name, value) {
+              return el && el.tagName &&
+                  el.tagName.toLowerCase() === 'meta' &&
+                  String(name || '').trim().toLowerCase() === 'http-equiv' &&
+                  isRefreshValue(value);
+            }
+            function validateIfActiveLink(el) {
+              if (!activeDeferredListeners || !isLinkElement(el) ||
+                  !hasLinkHref(el)) {
+                return;
+              }
+              var curHref = (getLinkHref(el) || '').trim();
+              if (!curHref.startsWith('#')) {
+                handleLiquidExternalLink(
+                    activeDeferredListeners.event, el, curHref,
+                    activeDeferredListeners.programmatic);
+              }
+            }
+            Element.prototype.setAttribute = function(name, value) {
+              if (isMetaRefreshAttr(this, name, value)) {
+                origElementRemove.call(this);
+                return;
+              }
+              var res = origSetAttribute.apply(this, arguments);
+              if (String(name || '').toLowerCase() === 'href') {
+                validateIfActiveLink(this);
+              }
+              return res;
+            };
+            if (origSetAttributeNS) {
+              Element.prototype.setAttributeNS = function(ns, name, value) {
+                var local = String(name || '');
+                if (local.includes(':')) local = local.split(':').pop();
+                if (isMetaRefreshAttr(this, local, value)) {
+                  origElementRemove.call(this);
+                  return;
+                }
+                var res = origSetAttributeNS.apply(this, arguments);
+                if (local.toLowerCase() === 'href') {
+                  validateIfActiveLink(this);
+                }
+                return res;
+              };
+            }
+            if (origSetAttributeNode) {
+              Element.prototype.setAttributeNode = function(attr) {
+                if (attr && isMetaRefreshAttr(this, attr.name, attr.value)) {
+                  origElementRemove.call(this);
+                  return null;
+                }
+                var res = origSetAttributeNode.apply(this, arguments);
+                if (attr && String(attr.name || '').toLowerCase() === 'href') {
+                  validateIfActiveLink(this);
+                }
+                return res;
+              };
+            }
+            if (origSetAttributeNodeNS) {
+              Element.prototype.setAttributeNodeNS = function(attr) {
+                var name = attr && (attr.localName || attr.name);
+                if (attr && isMetaRefreshAttr(this, name, attr.value)) {
+                  origElementRemove.call(this);
+                  return null;
+                }
+                var res = origSetAttributeNodeNS.apply(this, arguments);
+                if (String(name || '').toLowerCase() === 'href') {
+                  validateIfActiveLink(this);
+                }
+                return res;
+              };
+            }
+            function wrapHrefSetter(ctor) {
+              if (!ctor || !ctor.prototype) return;
+              var hrefDesc = Object.getOwnPropertyDescriptor(
+                  ctor.prototype, 'href');
+              if (hrefDesc && hrefDesc.set) {
+                Object.defineProperty(ctor.prototype, 'href', {
+                  get: hrefDesc.get,
+                  set: function(value) {
+                    hrefDesc.set.call(this, value);
+                    validateIfActiveLink(this);
+                  },
+                  configurable: true,
+                  enumerable: true
+                });
+              }
+            }
+            if (typeof HTMLAnchorElement !== 'undefined') {
+              wrapHrefSetter(HTMLAnchorElement);
+            }
+            if (typeof HTMLAreaElement !== 'undefined') {
+              wrapHrefSetter(HTMLAreaElement);
+            }
+            if (typeof HTMLMetaElement !== 'undefined') {
+              var desc = Object.getOwnPropertyDescriptor(
+                  HTMLMetaElement.prototype, 'httpEquiv');
+              if (desc && desc.set) {
+                Object.defineProperty(HTMLMetaElement.prototype, 'httpEquiv', {
+                  get: desc.get,
+                  set: function(value) {
+                    if (isRefreshValue(value)) {
+                      origElementRemove.call(this);
+                      return;
+                    }
+                    desc.set.call(this, value);
+                  },
+                  configurable: true,
+                  enumerable: true
+                });
+              }
+            }
+            Event.prototype.stopPropagation = function() {
+              if (validatingEvents && validatingEvents.has(this)) {
+                return;
+              }
+              return origStopPropagation.apply(this, arguments);
+            };
+            Event.prototype.stopImmediatePropagation = function() {
+              if (validatingEvents && validatingEvents.has(this)) {
+                return;
+              }
+              return origStopImmediatePropagation.apply(this, arguments);
+            };
+            var cancelBubbleDesc = Object.getOwnPropertyDescriptor(
+                Event.prototype, 'cancelBubble');
+            if (cancelBubbleDesc && cancelBubbleDesc.set) {
+              Object.defineProperty(Event.prototype, 'cancelBubble', {
+                get: cancelBubbleDesc.get,
+                set: function(val) {
+                  if (val && validatingEvents && validatingEvents.has(this)) {
+                    return;
+                  }
+                  cancelBubbleDesc.set.call(this, val);
+                },
+                configurable: true,
+                enumerable: true
+              });
+            }
+            function wrapAddEventListener(origFn) {
+              return function(type, listener, options) {
+                var res = origFn.apply(this, arguments);
+                if (activeDeferredListeners &&
+                    type === activeDeferredListeners.type) {
+                  origRemoveEventListener.call(
+                      window, activeDeferredListeners.type,
+                      activeDeferredListeners.fn, false);
+                  origAddEventListener.call(
+                      window, activeDeferredListeners.type,
+                      activeDeferredListeners.fn, false);
+                }
+                return res;
+              };
+            }
+            var origWinAdd = window.addEventListener || origAddEventListener;
+            EventTarget.prototype.addEventListener =
+                wrapAddEventListener(origAddEventListener);
+            if (typeof Window !== 'undefined' && Window.prototype) {
+              try {
+                Window.prototype.addEventListener =
+                    wrapAddEventListener(origWinAdd);
+              } catch (err) {}
+            }
+            try {
+              window.addEventListener = wrapAddEventListener(origWinAdd);
+            } catch (err) {}
+            function observeMutations(target) {
+              if (!target || typeof MutationObserver === 'undefined') return;
+              new MutationObserver(function(mutations) {
+                if (activeDeferredListeners) {
+                  for (var i = 0; i < mutations.length; i++) {
+                    var m = mutations[i];
+                    if (m.type === 'attributes' &&
+                        isLinkElement(m.target) &&
+                        hasLinkHref(m.target)) {
+                      var mHref = (getLinkHref(m.target) || '').trim();
+                      if (!mHref.startsWith('#')) {
+                        handleLiquidExternalLink(
+                            activeDeferredListeners.event, m.target, mHref,
+                            activeDeferredListeners.programmatic);
+                      }
+                    }
+                  }
+                }
+                purgeMetaRefresh(target);
+              }).observe(target, {
+                childList: true,
+                subtree: true,
+                attributes: true,
+                attributeFilter: ['http-equiv', 'href']
+              });
+            }
+            observeMutations(document);
+            if (Element.prototype.attachShadow) {
+              var origAttachShadow = Element.prototype.attachShadow;
+              Element.prototype.attachShadow = function() {
+                var sr = origAttachShadow.apply(this, arguments);
+                observeMutations(sr);
+                return sr;
+              };
+            }
+          }
+
+          // Returns the URL of an absolute or protocol-relative href, or null.
+          function parseAbsoluteUrl(href) {
+            var candidate =
+                PROTOCOL_RELATIVE_RE.test(href) ? 'https:' + href : href;
+            try {
+              return new URL(candidate);
+            } catch (err) {
+              return null;
+            }
+          }
+
+          // Opens the link in a new tab through the Google redirector, which
+          // warns users before they leave for another site.
+          function routeThroughRedirector(link, url) {
+            var redirectUrl = url.href;
+            if (url.origin !== 'https://www.google.com' ||
+                url.pathname !== '/url' ||
+                !url.searchParams.has('q')) {
+              redirectUrl = 'https://www.google.com/url?q=' +
+                  encodeURIComponent(url.href);
+            }
+            origSetAttribute.call(link, 'href', redirectUrl);
+            origRemoveAttributeNS.call(link, XLINK_NS, 'href');
+            origSetAttribute.call(link, 'target', '_blank');
+            origSetAttribute.call(link, 'rel', 'noopener noreferrer');
+          }
+
+          // Lets Liquid App links open web pages only through the redirector,
+          // and blocks links with other protocols, such as javascript:.
+          // Context menu events rewrite or remove the link attribute so that
+          // "Open link in new tab" also goes through the redirector or is
+          // disabled.
+          function handleLiquidExternalLink(e, link, href, programmatic) {
+            if (isLocalDownloadLink(link, href)) return;
+            if (programmatic || inProgrammaticClick > 0) {
+              removeLinkHref(link);
+              origPreventDefault.call(e);
+              origStopPropagation.call(e);
+              return;
+            }
+            var url = parseAbsoluteUrl(href);
+            var protocol = url ? url.protocol : '';
+            if (protocol === 'http:' || protocol === 'https:') {
+              routeThroughRedirector(link, url);
+            } else if (protocol !== 'mailto:' && protocol !== 'tel:') {
+              if (e.type === 'contextmenu') {
+                removeLinkHref(link);
+              } else {
+                origPreventDefault.call(e);
+                origStopPropagation.call(e);
+              }
+            }
+          }
+
+          function validateLiquidLinkAfterBubble(e, anchor, programmatic) {
+            if (validatingEvents) {
+              validatingEvents.add(e);
+            }
+            var state = {
+              type: e.type,
+              fn: onBubble,
+              event: e,
+              programmatic: programmatic
+            };
+            activeDeferredListeners = state;
+            function checkTarget(ev) {
+              var targetLink = anchor || findLinkFromEvent(ev);
+              if (!targetLink || !hasLinkHref(targetLink)) return;
+              var latestHref = (getLinkHref(targetLink) || '').trim();
+              if (!latestHref.startsWith('#')) {
+                handleLiquidExternalLink(
+                    ev, targetLink, latestHref, programmatic);
+              }
+            }
+            Promise.resolve().then(function() {
+              checkTarget(e);
+              if (activeDeferredListeners === state) {
+                activeDeferredListeners = null;
+              }
+            });
+            function onBubble(ev) {
+              origRemoveEventListener.call(window, ev.type, onBubble, false);
+              checkTarget(ev);
+            }
+            origAddEventListener.call(window, e.type, onBubble, false);
+          }
+
+          function handleLinkClick(e) {
+            var programmatic = inProgrammaticClick > 0;
+            // Find the nearest ancestor link (handles nested icons, spans,
+            // svgs, and shadow DOM).
+            var anchor = findLinkFromEvent(e);
+            if (!anchor) {
+              if (isLiquid) {
+                validateLiquidLinkAfterBubble(e, null, programmatic);
+              }
+              return;
+            }
+
+            if (isLiquid) {
+              validateLiquidLinkAfterBubble(e, anchor, programmatic);
+            }
+            var href = (getLinkHref(anchor) || '').trim();
+            if (!href.startsWith('#')) {
+              if (isLiquid) {
+                handleLiquidExternalLink(e, anchor, href, programmatic);
+              }
+              return;
+            }
+            if (e.type === 'contextmenu') return;
+
+            // Prevent default <base target="_blank"> navigation to a new blank tab.
+            origPreventDefault.call(e);
+            if (!isLiquid) {
+              origStopPropagation.call(e);
+            }
+
+            // Handle empty anchor or top anchor.
+            if (href === '#' || href === '#top') {
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+              return;
+            }
+
+            // Resolve target element by id, falling back to legacy name attribute.
+            var targetId = href.slice(1);
+            try {
+              targetId = decodeURIComponent(targetId);
+            } catch (err) {}
+
+            var targetEl = document.getElementById(targetId);
+            if (!targetEl) {
+              try {
+                var escaped = window.CSS && CSS.escape ? CSS.escape(targetId) : targetId.replace(/["\\]/g, '\\$&');
+                targetEl = document.querySelector('[name="' + escaped + '"]');
+              } catch (err) {}
+            }
+
+            // Smoothly scroll to the target within the embed and update URL hash history.
+            if (targetEl) {
+              targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              if (window.history && window.history.pushState) {
+                window.history.pushState(null, '', href);
+              }
+            }
+          }
+
+          function initRender(nextIsLiquid) {
+            isLiquid = isLiquid || !!nextIsLiquid;
+            if (isLiquid) {
+              if (!guardsInstalled) {
+                guardsInstalled = true;
+                installNavigationGuards();
+              } else {
+                try {
+                  window.addEventListener =
+                      EventTarget.prototype.addEventListener;
+                } catch (err) {}
+              }
+              // document.open() removes the window's listeners, so this is
+              // added on every render.
+              origAddEventListener.call(window, 'beforeunload', function(e) {
+                origPreventDefault.call(e);
+                if (origWindowStop) {
+                  origWindowStop();
+                }
+              }, true);
+              purgeMetaRefresh(document);
+            }
+            // Listen during capturing phase to preempt <base target="_blank">.
+            origAddEventListener.call(
+                document, 'click', handleLinkClick, true);
+            if (isLiquid) {
+              origAddEventListener.call(
+                  document, 'auxclick', handleLinkClick, true);
+              origAddEventListener.call(
+                  document, 'contextmenu', handleLinkClick, true);
+            }
+          }
+
+          try {
+            Object.defineProperty(window, '__atariInitRender', {
+              value: initRender,
+              writable: false,
+              configurable: false
+            });
+          } catch (err) {
+            window.__atariInitRender = initRender;
+          }
+          initRender(false);
+        })();
+      </script>
+    
+<meta charset="UTF-8">
  <meta name="viewport" content="width=device-width, initial-scale=1.0">
  <title>Pocket Java</title>
 
@@ -9,6 +611,8 @@
  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/hint/show-hint.min.css">
  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.js"></script>
  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/mode/clike/clike.min.js"></script>
+ <!-- CodeMirror Markdown Mode -->
+ <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/mode/markdown/markdown.min.js"></script>
  <!-- CodeMirror Comment Addon -->
  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/comment/comment.min.js"></script>
  <!-- CodeMirror Hint Addons -->
@@ -452,6 +1056,25 @@ body.light-mode #save-reminder-modal p {
  .CodeMirror-linenumber {
  cursor: pointer;
  }
+
+
+ /* Ensure plain text (.md) in Dark Mode is readable */
+.CodeMirror {
+    color: #f8f8f2;
+    background: #282a36;
+}
+
+/* Ensure plain text (.md) in Light Mode is dark gray/black */
+body.light-mode .CodeMirror {
+    color: #212529;
+    background: #ffffff;
+}
+
+
+.cm-s-dracula .cm-header { color: #ff79c6 !important; font-weight: bold; }
+.cm-s-dracula .cm-strong { color: #ffb86c !important; font-weight: bold; }
+.cm-s-dracula .cm-em     { color: #f1fa8c !important; font-style: italic; }
+.cm-s-dracula .cm-comment { color: #50fa7b !important; } /* inline `code` and fenced blocks */
 
  .breakpoints {
  width: 14px;
@@ -1075,6 +1698,174 @@ body.light-mode .lesson-code-card pre { color: #212529; }
       border-color: #ced4da !important;
     }
 
+    /* Activity History Modal (Hidden Teacher Tool) */
+    #history-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.78);
+      align-items: center;
+      justify-content: center;
+      z-index: 10002;
+    }
+    .history-modal-box {
+      background: #282a36;
+      border: 1px solid #6272a4;
+      border-radius: 8px;
+      width: min(880px, 94vw);
+      height: min(620px, 86vh);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      color: #f8f8f2;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    .history-modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 16px;
+      background: #343746;
+      border-bottom: 1px solid #44475a;
+    }
+    .history-tabs {
+      display: flex;
+      gap: 8px;
+      padding: 8px 16px;
+      background: #21222c;
+      border-bottom: 1px solid #44475a;
+    }
+    .history-tab-btn {
+      background: transparent;
+      color: #f8f8f2;
+      border: 1px solid #6272a4;
+      padding: 5px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+    .history-tab-btn.active {
+      background: #6272a4;
+      color: #50fa7b;
+      font-weight: bold;
+    }
+    .history-tab-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 16px;
+      display: none;
+    }
+    .history-tab-content.active {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .paste-entry {
+      background: #191a21;
+      border: 1px solid #44475a;
+      border-radius: 6px;
+      padding: 10px;
+    }
+    .paste-entry.flagged {
+      border-color: #ff5555;
+    }
+    .paste-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.8rem;
+      margin-bottom: 6px;
+      color: #8be9fd;
+    }
+    .paste-badge {
+      background: #44475a;
+      color: #f1fa8c;
+      padding: 2px 7px;
+      border-radius: 10px;
+      font-size: 0.75rem;
+      font-weight: bold;
+    }
+    .paste-badge.large {
+      background: #ff5555;
+      color: #ffffff;
+    }
+    .paste-entry pre, #snapshot-code-view {
+      background: #111218;
+      color: #f8f8f2;
+      padding: 8px 10px;
+      border-radius: 4px;
+      overflow-x: auto;
+      font-family: monospace;
+      font-size: 12.5px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin: 0;
+    }
+    .snapshot-split {
+      display: flex;
+      flex: 1;
+      gap: 12px;
+      min-height: 0;
+    }
+    #snapshot-list {
+      width: 260px;
+      overflow-y: auto;
+      border-right: 1px solid #44475a;
+      padding-right: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .snapshot-item {
+      padding: 7px 10px;
+      border-radius: 4px;
+      background: #191a21;
+      cursor: pointer;
+      font-size: 0.8rem;
+      border: 1px solid transparent;
+    }
+    .snapshot-item:hover {
+      background: #44475a;
+    }
+    .snapshot-item.active {
+      border-color: #50fa7b;
+      background: #343746;
+    }
+    #snapshot-code-view {
+      flex: 1;
+      overflow: auto;
+      height: 100%;
+    }
+    body.light-mode .history-modal-box {
+      background: #ffffff;
+      color: #212529;
+      border-color: #ced4da;
+    }
+    body.light-mode .history-modal-header,
+    body.light-mode .history-tabs {
+      background: #e9ecef;
+      border-color: #ced4da;
+    }
+    body.light-mode .history-tab-btn {
+      color: #212529;
+      border-color: #adb5bd;
+    }
+    body.light-mode .history-tab-btn.active {
+      background: #cfe2ff;
+      color: #084298;
+    }
+    body.light-mode .paste-entry,
+    body.light-mode .snapshot-item {
+      background: #f8f9fa;
+      border-color: #dee2e6;
+    }
+    body.light-mode .paste-entry pre,
+    body.light-mode #snapshot-code-view {
+      background: #f1f3f5;
+      color: #212529;
+    }
+
+
 </style>
 </head>
 <body class="essentials-mode" onclick="hideContextMenu()">
@@ -1126,11 +1917,10 @@ body.light-mode .lesson-code-card pre { color: #212529; }
  <div class="section-header">
  <span id="editor-header">Editor — Readme / Readme.md</span>
  <div class="font-controls">
-<button class="font-btn full-tool-only" id="toggle-lesson-edit-btn" onclick="toggleLessonEditMode()" style="display: none; margin-right: 6px;">✏️ Edit Source</button>
-
- <button class="font-btn full-tool-only" id="clear-bp-btn" onclick="clearAllBreakpoints()" title="Clear All Breakpoints" style="display: none; margin-right: 4px; color: #ff5555;">● Clear BPs</button>
- <button class="font-btn full-tool-only" onclick="triggerFindReplace()" title="Find &amp; Replace (Ctrl+H / Ctrl+F)" style="margin-right: 6px;">🔁 Replace</button>
- <span>Font Size</span>
+  <button class="font-btn full-tool-only" id="clear-bp-btn" onclick="clearAllBreakpoints()" title="Clear All Breakpoints" style="display: none; margin-right: 4px; color: rgb(255, 85, 85);">● Clear BPs</button>
+  <button class="font-btn full-tool-only" id="replace-btn" onclick="triggerFindReplace()" title="Find & Replace (Ctrl+H / Ctrl+F)" style="margin-right: 6px;">🔁 Replace</button>
+  <button class="font-btn full-tool-only" id="toggle-lesson-edit-btn" onclick="toggleLessonEditMode()" style="display: none; margin-right: 6px;">✏️ Edit Source</button>
+  <span>Font Size</span>
  <button class="font-btn" onclick="changeFontSize('editor', 1)">+</button>
  <button class="font-btn" onclick="changeFontSize('editor', -1)">-</button>
  </div>
@@ -1229,64 +2019,57 @@ body.light-mode .lesson-code-card pre { color: #212529; }
   <div style="background: #282a36; border: 1px solid #f1fa8c; padding: 20px; border-radius: 8px; width: min(380px, 90vw); display: flex; flex-direction: column; gap: 12px; text-align: center;">
     <h3 style="color: #f1fa8c; margin: 0; font-size: 1.05rem;">⏰ Unsaved Work Reminder</h3>
     <p style="font-size: 0.9rem; color: #f8f8f2; line-height: 1.45;">
-      You have had unsaved changes for <strong>8 minutes</strong>. Save your IDE state so you don't lose your progress!
+      You have had unsaved changes for <strong id="save-reminder-mins-text">8 minutes</strong>. Save your IDE state so you don't lose your progress!
     </p>
     <div style="display: flex; gap: 8px; justify-content: center; margin-top: 4px;">
-      <button onclick="dismissSaveReminder()" class="theme-btn">Remind Me in 8 Minutes</button>
+      <button id="save-reminder-dismiss-btn" onclick="dismissSaveReminder()" class="theme-btn">Remind Me in 8 Min</button>
       <button onclick="saveFromReminder()" class="secondary">💾 Save Now</button>
     </div>
   </div>
 </div>
 
+<div id="history-modal">
+  <div class="history-modal-box">
+    <div class="history-modal-header">
+      <strong>🕵️ Activity History (Instructor View)</strong>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <button class="font-btn" onclick="closeHistoryModal()">✕</button>
+      </div>
+    </div>
+    <div class="history-tabs">
+      <button class="history-tab-btn active" id="tab-btn-pastes" onclick="switchHistoryTab('pastes')">Pasted Blocks (<span id="paste-count">0</span>)</button>
+      <button class="history-tab-btn" id="tab-btn-snapshots" onclick="switchHistoryTab('snapshots')">2-Minute Timeline (<span id="snapshot-count">0</span>)</button>
+    </div>
+    <div class="history-tab-content active" id="history-tab-pastes"></div>
+    <div class="history-tab-content" id="history-tab-snapshots">
+      <div class="snapshot-split">
+        <div id="snapshot-list"></div>
+        <pre id="snapshot-code-view">Select a timestamp on the left to inspect code.</pre>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+
+
 <!-- embedded projects here -->
 
   <script id="embedded-projects" type="application/json">
-{
-  "Readme": {
-    "Readme.md": "# Welcome to Pocket Java\n\nData in this IDE must be saved locally.\n- You can click the **Save IDE State (.html)** button in the top right corner. You can then open that saved `.html` file from your Downloads folder to resume your work.\n- Alternately, in Full Mode you can **download your projects** as a `.zip` file.\n\n## Classroom & Teacher Features\n\n* **Zero-Install & Self-Contained:** Runs completely client-side in any browser with no JDK setup, compiler installation, or server required.\n\n* **Custom Templates:** Teachers can pre-populate the IDE with custom packages, data files, images, and starter code, then save and distribute that ready-to-use `.html` file directly to students.\n\n* **Project Management:** Supports multi-file projects (including multi-class inheritance hierarchies), drag-and-drop package ordering, `.zip` bundle imports/exports, and saving the entire workspace state as a standalone `.html` file.\n\n* **Two Workspace Modes:** Toggle between a clean **Essentials Mode** for beginners and **Full Tools** (visual breakpoints, `F10`/`F8` step-by-step debugging, live AP CSA variable/array/`ArrayList` watcher, and find-and-replace), plus light/dark themes.\n\n## Supported Libraries & Tools\n\n* **Core AP CSA Java:** Full support for AP Computer Science A fundamentals—primitive types & integer division, `String` methods, 1D & 2D arrays (`Arrays`), `ArrayList`, wrapper classes (`Integer`, `Double`), `Math`, inheritance (`extends`, `super`, `@Override`), interactive `Scanner(System.in)` modals, and virtual File I/O (`File`, `Scanner`, `PrintWriter`, `FileWriter` for `.txt`, `.csv`, `.json`, and images).\n\n* **Graphics & GUIs:** Browser-rendered 2D vector drawing (`StdDraw`), AP CSA 2D pixel/image manipulation (`Picture`, `Pixel`, `BufferedImage`, `ImageIO`, `java.awt.Color` with PNG export), and interactive Swing-Lite desktop components (`JFrame`, `JPanel`, `JLabel`, `JButton`, `JTextField`, `JTextArea`, `JCheckBox`, `JOptionPane`, and layout managers).\n\n* **Web & Live APIs:** Built-in `WebAPI` (`get`/`post`), `java.net.URL` stream reading, and `JSONObject` / `JSONArray` parsers for live REST API and real-world data projects.\n\n## License & Disclaimer\n\nCopyright (c) 2026 S. Neeman. Created with Gemini.\n\nThis project is licensed under the **Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License (CC BY-NC-SA 4.0)** — see <https://creativecommons.org/licenses/by-nc-sa/4.0/> for details.\n\n* **You are free to:** Use, copy, modify, and distribute this software for classroom, educational, and personal non-commercial purposes.\n\n* **Attribution:** You must give appropriate credit to **S. Neeman** and link to the original repository.\n\n* **Non-Commercial:** You may **not** sell this software, host it behind a paywall, or use it for commercial/for-profit purposes.\n\n### Warranty Disclaimer\n\nThis software is provided **\"as is\"**, without warranty of any kind, express or implied. In no event shall the author be liable for any claim, damages, or loss of student work arising from the use of this software. Users are responsible for saving their own workspace `.html` files.",
-    "Main.java": "public class Main {\n    public static void main(String[] args) {\n        System.out.println(\"Hello world!\");\n    }\n}"
-  },
-  "DemoInput": {
-    "lesson.md": "# Lesson: Console Input & Numeric Division\n\nUse **`Scanner`** with `System.in` to read user input from the keyboard. Remember to import `java.util.Scanner`.\n\n## Key Concepts\n- **`scanner.nextInt()`**: Reads an integer.\n- **`scanner.nextDouble()`**: Reads a decimal number.\n- **`scanner.nextLine()`**: Reads an entire line of text.\n- **Integer Division**: In Java, dividing two `int` values drops the remainder (e.g., `7 / 2` evaluates to `3`).\n- **Casting to `double`**: Cast at least one operand to `(double)` to keep the decimal part (e.g., `(double) 7 / 2` evaluates to `3.5`).\n\n## Quick Example\n```java\nimport java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        System.out.print(\"Enter a number: \");\n        int n = sc.nextInt();\n        System.out.println(\"Int half: \" + (n / 2));\n        System.out.println(\"Exact half: \" + ((double) n / 2));\n    }\n}\n```\n",
-    "Main.java": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner scanner = new Scanner(System.in);\n        \n        System.out.print(\"Enter first number: \");\n        int num1 = scanner.nextInt();\n        \n        System.out.print(\"Enter second number: \");\n        int num2 = scanner.nextInt();\n        \n        System.out.println(\"Sum: \" + (num1 + num2));\n        System.out.println(\"Integer division (num1 / num2): \" + (num1 / num2));\n        System.out.println(\"Double division: \" + ((double) num1 / num2));\n    }\n}"
-  },
-  "DemoArrayList": {
-    "lesson.md": "# Lesson: ArrayList Basics\n\nAn **`ArrayList<E>`** is a resizable list that can grow and shrink as you add or remove elements. Unlike regular arrays, it uses methods instead of square brackets `[]`.\n\n## Common Methods\n- **`add(obj)`**: Appends `obj` to the end.\n- **`add(index, obj)`**: Inserts `obj` at `index` and shifts later items right.\n- **`get(index)`**: Returns the element at `index`.\n- **`set(index, obj)`**: Replaces the element at `index`.\n- **`remove(index)`**: Removes and returns the element at `index`.\n- **`size()`**: Returns the number of elements currently in the list.\n\n## Quick Example\n```java\nimport java.util.ArrayList;\n\npublic class Main {\n    public static void main(String[] args) {\n        ArrayList<String> items = new ArrayList<String>();\n        items.add(\"Apples\");\n        items.add(\"Bananas\");\n        items.add(1, \"Cherries\");\n        items.remove(0);\n        System.out.println(items + \" (size \" + items.size() + \")\");\n    }\n}\n```\n",
-    "Main.java": "import java.util.ArrayList;\n\npublic class Main {\n    public static void main(String[] args) {\n        ArrayList<String> roster = new ArrayList<String>();\n        roster.add(\"Alex\");\n        roster.add(\"Jordan\");\n        roster.add(\"Sam\");\n        roster.add(1, \"Taylor\");\n        \n        System.out.println(\"Roster: \" + roster);\n        System.out.println(\"Size: \" + roster.size());\n        \n        String removed = roster.remove(2);\n        System.out.println(\"Removed: \" + removed);\n        roster.set(0, \"Maya\");\n        \n        for (String student : roster) {\n            System.out.println(\"Student: \" + student);\n        }\n    }\n}"
-  },
-  "Demo2DArrays": {
-    "lesson.md": "# Lesson: 2D Arrays (Rows & Columns)\n\nA **2D array** is an array of arrays, commonly used to represent grids, tables, and game boards.\n\n## Key Concepts\n- **Row-Major Access**: `grid[row][col]` accesses a single element.\n- **Dimensions**: `grid.length` is the number of rows; `grid[0].length` is the number of columns.\n- **Traversing**: Use nested `for` loops or enhanced `for-each` loops to visit every element.\n- **`Arrays.deepToString(grid)`**: Prints the entire 2D array cleanly for debugging.\n\n## Quick Example\n```java\nimport java.util.Arrays;\n\npublic class Main {\n    public static void main(String[] args) {\n        int[][] board = {\n            {1, 2, 3},\n            {4, 5, 6}\n        };\n        for (int r = 0; r < board.length; r++) {\n            for (int c = 0; c < board[r].length; c++) {\n                board[r][c] *= 2;\n            }\n        }\n        System.out.println(Arrays.deepToString(board));\n    }\n}\n```\n",
-    "Main.java": "import java.util.Arrays;\n\npublic class Main {\n    public static void main(String[] args) {\n        int[][] grid = {\n            {85, 92, 88},\n            {90, 95, 91}\n        };\n        \n        System.out.println(\"Rows: \" + grid.length + \", Cols: \" + grid[0].length);\n        System.out.println(\"Grid: \" + Arrays.deepToString(grid));\n        \n        int sum = 0;\n        for (int[] row : grid) {\n            for (int score : row) {\n                sum += score;\n            }\n        }\n        double avg = (double) sum / (grid.length * grid[0].length);\n        System.out.println(\"Class Average: \" + avg);\n    }\n}"
-  },
-  "DemoInheritance": {
-    "lesson.md": "# Lesson: Inheritance & Method Overriding\n\n**Inheritance** lets a subclass reuse and extend the fields and methods of a superclass using the `extends` keyword.\n\n## Key Concepts\n- **`extends`**: Declares an *is-a* relationship (e.g., `PictureBook extends Book`).\n- **`super(...)`**: Calls the superclass constructor to initialize inherited private fields.\n- **`@Override`**: Indicates a subclass is providing its own version of an inherited method such as `toString()`.\n- **`super.toString()`**: Reuses the parent class's `toString()` output inside the subclass.\n\n## Quick Example\n```java\npublic class Main {\n    public static void main(String[] args) {\n        Book b = new Book(\"Dune\", \"Frank Herbert\");\n        PictureBook pb = new PictureBook(\"Goodnight Moon\", \"Margaret Wise Brown\", \"Clement Hurd\");\n        System.out.println(b);\n        System.out.println(pb);\n    }\n}\n```\n",
-    "Main.java": "public class Main {\n    public static void main(String[] args) {\n        Book b1 = new Book(\"1984\", \"George Orwell\");\n        PictureBook b2 = new PictureBook(\"The Snowy Day\", \"Ezra Jack Keats\", \"Ezra Jack Keats\");\n        \n        System.out.println(b1);\n        System.out.println(b2);\n    }\n}",
-    "Book.java": "public class Book {\n    private String title;\n    private String author;\n    \n    public Book(String t, String a) {\n        this.title = t;\n        this.author = a;\n    }\n    \n    public String getTitle() {\n        return this.title;\n    }\n    \n    public String toString() {\n        return this.title + \" by \" + this.author;\n    }\n}",
-    "PictureBook.java": "public class PictureBook extends Book {\n    private String illustrator;\n    \n    public PictureBook(String t, String a, String i) {\n        super(t, a);\n        this.illustrator = i;\n    }\n    \n    @Override\n    public String toString() {\n        return super.toString() + \" (illustrated by \" + this.illustrator + \")\";\n    }\n}"
-  },
-  "DemoFileIO": {
-    "lesson.md": "# Lesson: Reading & Writing Files\n\nYou can create, write, and read text files inside the IDE Explorer using **`File`**, **`PrintWriter`**, and **`Scanner`**.\n\n## Key Concepts\n- **`PrintWriter`**: Writes text to a file using `print()` / `println()`. Always call `close()` so the file is saved.\n- **`Scanner(new File(\"...\"))`**: Reads tokens or lines from a file with `hasNextInt()`, `nextInt()`, `hasNextLine()`, and `nextLine()`.\n- **`try { ... } catch (Exception e)`**: Handles potential file errors (such as a missing file) gracefully.\n\n## Quick Example\n```java\nimport java.io.File;\nimport java.io.PrintWriter;\nimport java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        try {\n            PrintWriter pw = new PrintWriter(new File(\"notes.txt\"));\n            pw.println(\"Hello file!\");\n            pw.close();\n\n            Scanner sc = new Scanner(new File(\"notes.txt\"));\n            while (sc.hasNextLine()) {\n                System.out.println(sc.nextLine());\n            }\n            sc.close();\n        } catch (Exception e) {\n            System.out.println(\"Error: \" + e.getMessage());\n        }\n    }\n}\n```\n",
-    "Main.java": "import java.io.File;\nimport java.io.PrintWriter;\nimport java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        try {\n            File file = new File(\"scores.txt\");\n            PrintWriter pw = new PrintWriter(file);\n            pw.println(\"92 88 95\");\n            pw.println(\"100 84 91\");\n            pw.close();\n            System.out.println(\"Wrote scores.txt to Explorer.\");\n\n            Scanner scanner = new Scanner(file);\n            int total = 0;\n            int count = 0;\n            while (scanner.hasNextInt()) {\n                total += scanner.nextInt();\n                count++;\n            }\n            scanner.close();\n            System.out.println(\"Read \" + count + \" scores. Average: \" + ((double) total / count));\n        } catch (Exception e) {\n            System.out.println(\"Error: \" + e.getMessage());\n        }\n    }\n}",
-    "sample.txt": "Sample text file in workspace."
-  },
-  "DemoGraphics": {
-    "lesson.md": "# Lesson: 2D Vector Graphics with StdDraw\n\n**`StdDraw`** lets you draw shapes, lines, and text on a canvas in the **Visual / GUI** tab.\n\n## Key Concepts\n- **`setCanvasSize(w, h)`**: Sets the canvas dimensions in pixels.\n- **`setXscale(min, max)` / `setYscale(min, max)`**: Maps coordinates to your preferred range.\n- **`setPenColor(Color)`**: Changes the active drawing color (use `Color.RED`, `Color.BLUE`, or `new Color(r, g, b)`).\n- **Shapes**: `circle()`, `filledCircle()`, `rectangle()`, `filledRectangle()`, `line()`, and `text()`.\n\n## Quick Example\n```java\nimport java.awt.Color;\n\npublic class Main {\n    public static void main(String[] args) {\n        StdDraw.setCanvasSize(300, 200);\n        StdDraw.setXscale(0, 300);\n        StdDraw.setYscale(0, 200);\n        StdDraw.clear(Color.WHITE);\n        StdDraw.setPenColor(Color.MAGENTA);\n        StdDraw.filledRectangle(150, 100, 80, 40);\n        StdDraw.setPenColor(Color.WHITE);\n        StdDraw.text(150, 100, \"Hello StdDraw!\");\n    }\n}\n```\n",
-    "Main.java": "import java.awt.Color;\n\npublic class Main {\n    public static void main(String[] args) {\n        StdDraw.setCanvasSize(400, 400);\n        StdDraw.setXscale(0, 400);\n        StdDraw.setYscale(0, 400);\n\n        // Background\n        StdDraw.clear(new Color(25, 28, 42));\n\n        // Concentric Target Rings\n        Color[] ringColors = {Color.RED, Color.WHITE, Color.BLUE, Color.YELLOW};\n        int[] radii = {150, 115, 80, 45};\n        for (int i = 0; i < radii.length; i++) {\n            StdDraw.setPenColor(ringColors[i]);\n            StdDraw.filledCircle(200, 210, radii[i]);\n        }\n\n        // Caption\n        StdDraw.setPenColor(Color.WHITE);\n        StdDraw.text(200, 30, \"StdDraw 2D Vector Graphics\");\n        System.out.println(\"Rendered target graphic on Visual / GUI canvas!\");\n    }\n}"
-  },
-  "DemoPicture": {
-    "lesson.md": "# Lesson: Pixel Manipulation with Picture\n\nThe **`Picture`** and **`Pixel`** classes let you inspect and modify individual RGB pixels in an image using nested loops.\n\n## Key Concepts\n- **RGB Colors**: Each pixel stores Red, Green, and Blue values from `0` to `255`.\n- **Coordinates**: `(0, 0)` is the top-left corner; `x` goes up to `pic.getWidth() - 1`, and `y` goes up to `pic.getHeight() - 1`.\n- **Filtering**: Read a pixel's colors (`getRed()`, `getGreen()`, `getBlue()`), compute new values, and write them back (`setRed()`, `setGreen()`, `setBlue()`).\n- **Output**: Call `pic.show()` to display the image and `pic.save(\"name.png\")` to save it to the Explorer.\n\n## Quick Example\n```java\nimport java.awt.Color;\n\npublic class Main {\n    public static void main(String[] args) {\n        Picture pic = new Picture(160, 120);\n        for (int y = 0; y < pic.getHeight(); y++) {\n            for (int x = 0; x < pic.getWidth(); x++) {\n                pic.set(x, y, new Color(x % 256, y % 256, 200));\n            }\n        }\n        pic.show();\n    }\n}\n```\n",
-    "Main.java": "import java.awt.Color;\n\npublic class Main {\n    public static void main(String[] args) {\n        // Create a 240x180 procedural gradient image\n        Picture pic = new Picture(240, 180);\n        for (int y = 0; y < pic.getHeight(); y++) {\n            for (int x = 0; x < pic.getWidth(); x++) {\n                int r = (x * 255) / pic.getWidth();\n                int g = (y * 255) / pic.getHeight();\n                int b = 180;\n                pic.set(x, y, new Color(r, g, b));\n            }\n        }\n\n        // Apply a grayscale filter to the right half (AP CSA 2D Pixel Lab)\n        for (int y = 0; y < pic.getHeight(); y++) {\n            for (int x = pic.getWidth() / 2; x < pic.getWidth(); x++) {\n                Pixel p = pic.getPixel(x, y);\n                int avg = (p.getRed() + p.getGreen() + p.getBlue()) / 3;\n                p.setRed(avg);\n                p.setGreen(avg);\n                p.setBlue(avg);\n            }\n        }\n\n        pic.show();\n        pic.save(\"gradient_filter.png\");\n        System.out.println(\"Left: RGB Gradient | Right: Grayscale Filter\");\n        System.out.println(\"Saved gradient_filter.png to Explorer!\");\n    }\n}"
-  },
-  "DemoGUI": {
-    "lesson.md": "# Lesson: Building Interactive GUIs (Swing-Lite)\n\nYou can build interactive windows in the **Visual / GUI** tab using Swing components like **`JFrame`**, **`JLabel`**, **`JTextField`**, and **`JButton`**.\n\n## Key Concepts\n- **`JFrame`**: The main window container. Call `frame.setVisible(true)` at the end to display it.\n- **`FlowLayout`**: Arranges added components side by side and wraps as needed.\n- **`addActionListener(e -> { ... })`**: Runs your code whenever the user clicks a button or presses Enter in a text field.\n- **State**: Use a 1-element array (e.g., `int[] clicks = {0};`) to update a counter inside a lambda expression.\n\n## Quick Example\n```java\nimport javax.swing.*;\nimport java.awt.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        JFrame frame = new JFrame(\"Quick Greeting\");\n        frame.setLayout(new FlowLayout());\n        JButton btn = new JButton(\"Say Hi\");\n        JLabel lbl = new JLabel(\"Waiting...\");\n        btn.addActionListener(e -> lbl.setText(\"Hi there!\"));\n        frame.add(btn);\n        frame.add(lbl);\n        frame.setVisible(true);\n    }\n}\n```\n",
-    "Main.java": "import javax.swing.*;\nimport java.awt.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        JFrame frame = new JFrame(\"AP CSA Click Counter\");\n        frame.setLayout(new FlowLayout());\n\n        JLabel prompt = new JLabel(\"Enter your name:\");\n        JTextField nameField = new JTextField(14);\n        JButton greetBtn = new JButton(\"Greet & Count\");\n        JLabel resultLabel = new JLabel(\"Clicks: 0\");\n\n        int[] clicks = {0};\n\n        greetBtn.addActionListener(e -> {\n            clicks[0]++;\n            String name = nameField.getText().trim();\n            if (name.length() == 0) {\n                name = \"Student\";\n            }\n            resultLabel.setText(\"Hello, \" + name + \"! Clicks: \" + clicks[0]);\n            System.out.println(\"Button clicked by \" + name + \" (\" + clicks[0] + \")\");\n        });\n\n        frame.add(prompt);\n        frame.add(nameField);\n        frame.add(greetBtn);\n        frame.add(resultLabel);\n        frame.setVisible(true);\n    }\n}"
-  },
-  "DemoAPI": {
-    "lesson.md": "# Lesson: Web APIs & JSON Parsing\n\nYou can fetch live data from public web APIs using **`WebAPI.get(url)`** and parse the response with **`JSONObject`** and **`JSONArray`**.\n\n## Key Concepts\n- **`WebAPI.get(url)`**: Sends an HTTP GET request and returns the raw response text (usually JSON).\n- **`new JSONObject(jsonText)`**: Parses a JSON string so you can look up fields by key.\n- **Typed Getters**: Use `getString(key)`, `getInt(key)`, `getDouble(key)`, `getBoolean(key)`, and `getJSONObject(key)`.\n- **Error Handling**: Always wrap API calls in `try { ... } catch (Exception e)` in case the network request fails.\n\n## Why `WebAPI.get()` instead of `url.openStream()`?\nIn this browser-based IDE, `WebAPI.get(url)` handles asynchronous `fetch()` calls reliably. Using `new Scanner(url.openStream())` can fail in the transpiler when `openStream()` is nested inside a `Scanner` constructor.\n\n## Quick Example\n```java\npublic class Main {\n    public static void main(String[] args) {\n        try {\n            String raw = WebAPI.get(\"https://official-joke-api.appspot.com/random_joke\");\n            JSONObject joke = new JSONObject(raw);\n            System.out.println(joke.getString(\"setup\"));\n            System.out.println(\"-> \" + joke.getString(\"punchline\"));\n        } catch (Exception e) {\n            System.out.println(\"API Error: \" + e.getMessage());\n        }\n    }\n}\n```\n",
-    "Main.java": "import java.net.URL;\nimport java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        try {\n            // Option 1: Using WebAPI + JSONObject (great for AP CSA data projects)\n            String apiUrl = \"https://api.open-meteo.com/v1/forecast?latitude=37.61&longitude=-93.41&current_weather=true\";\n            String jsonText = WebAPI.get(apiUrl);\n            \n            JSONObject root = new JSONObject(jsonText);\n            JSONObject weather = root.getJSONObject(\"current_weather\");\n            double tempC = weather.getDouble(\"temperature\");\n            double wind = weather.getDouble(\"windspeed\");\n            \n            System.out.println(\"=== Live Weather (Open-Meteo API) ===\");\n            System.out.println(\"Temperature: \" + tempC + \" C\");\n            System.out.println(\"Wind Speed:  \" + wind + \" km/h\");\n\n            // Option 2: Fetching a second API endpoint with WebAPI.get() + JSONObject\n            System.out.println(\"\\n=== Fetching Random Joke (WebAPI + JSONObject) ===\");\n            String jokeUrl = \"https://official-joke-api.appspot.com/random_joke\";\n            String rawJoke = WebAPI.get(jokeUrl);\n            \n            JSONObject joke = new JSONObject(rawJoke);\n            System.out.println(joke.getString(\"setup\"));\n            System.out.println(\"-> \" + joke.getString(\"punchline\"));\n        } catch (Exception e) {\n            System.out.println(\"API Error: \" + e.getMessage());\n        }\n    }\n}"
-  }
-}
-</script>
+
+
+
+
+
+
+  </script>
+
+
+
+
+
+
+  <script id="ide-workspace-meta" type="text/plain"></script>
 
 
  <script>
@@ -1526,7 +2309,8 @@ async function downloadAllProjectsAsZip() {
 
  let saveReminderEnabled = true;
 let saveReminderTimer = null;
-const SAVE_REMINDER_MS = 8 * 60 * 1000; // 8 minutes (use 5000 temporarily to test!)
+let saveReminderMinutes = 8;
+let SAVE_REMINDER_MS = saveReminderMinutes * 60 * 1000;
 
 function clearSaveReminderTimer() {
   if (saveReminderTimer) {
@@ -1546,6 +2330,38 @@ function startSaveReminderTimer() {
     }
   }, SAVE_REMINDER_MS);
 }
+
+
+function updateSaveReminderUI() {
+  const minsText = document.getElementById("save-reminder-mins-text");
+  const dismissBtn = document.getElementById("save-reminder-dismiss-btn");
+  if (minsText) minsText.textContent = `${saveReminderMinutes} minutes`;
+  if (dismissBtn) dismissBtn.textContent = `Remind Me in ${saveReminderMinutes} Min`;
+}
+
+function promptSaveReminderTime() {
+  const input = prompt(
+    "Set save reminder interval (2 to 10 minutes):",
+    String(saveReminderMinutes)
+  );
+  if (input === null) return;
+
+  const mins = Number(input.trim());
+  if (!Number.isInteger(mins) || mins < 2 || mins > 10) {
+    alert("Please enter a whole number between 2 and 10.");
+    return;
+  }
+
+  saveReminderMinutes = mins;
+  SAVE_REMINDER_MS = mins * 60 * 1000;
+  updateSaveReminderUI();
+
+  if (saveReminderEnabled && hasUnsavedChanges) {
+    startSaveReminderTimer();
+  }
+  alert(`Save reminder timer set to ${saveReminderMinutes} minutes.`);
+}
+
 
 function toggleSaveReminder() {
   saveReminderEnabled = !saveReminderEnabled;
@@ -1703,12 +2519,12 @@ function setUnsavedChanges(flag) {
  "Cmd-/": "toggleComment",
  "Alt-/": "toggleComment",
  "Ctrl-Space": "autocomplete",
- "Ctrl-H": function(cm) {
- if (!isEssentialsMode()) cm.execCommand("replace");
- },
- "Cmd-Option-F": function(cm) {
- if (!isEssentialsMode()) cm.execCommand("replace");
- }
+  "Ctrl-H": function(cm) {
+    if (!isEssentialsMode() && isTextEditorActive()) cm.execCommand("replace");
+  },
+  "Cmd-Option-F": function(cm) {
+    if (!isEssentialsMode() && isTextEditorActive()) cm.execCommand("replace");
+  }
  },
 hintOptions: {
  completeSingle: false,
@@ -1933,10 +2749,11 @@ hintOptions: {
  });
  }
 
- function triggerFindReplace() {
- editor.focus();
- editor.execCommand("replace");
- }
+function triggerFindReplace() {
+  if (!isTextEditorActive()) return;
+  editor.focus();
+  editor.execCommand("replace");
+}
 
  function toggleTracePanel() {
  const tc = document.getElementById("trace-container");
@@ -2089,16 +2906,16 @@ function changeFontSize(target, delta) {
 }
 
 editor.on("inputRead", function(cm, change) {
- if (change.origin !== "+input") return;
- if (change.text[0] && change.text[0].match(/[a-zA-Z]/)) {
- const cur = cm.getCursor();
- const token = cm.getTokenAt(cur);
- const word = token.string.trim();
- // Only auto-suggest once at least 3 characters are typed
- if (word.length >= 3) {
- cm.showHint({ completeSingle: false });
- }
- }
+  if (!activeFile.toLowerCase().endsWith(".java")) return;
+  if (change.origin !== "+input") return;
+  if (change.text[0] && change.text[0].match(/[a-zA-Z]/)) {
+    const cur = cm.getCursor();
+    const token = cm.getTokenAt(cur);
+    const word = token.string.trim();
+    if (word.length >= 3) {
+      cm.showHint({ completeSingle: false });
+    }
+  }
 });
 
  function initResizers() {
@@ -2180,7 +2997,7 @@ editor.on("inputRead", function(cm, change) {
  activeFile = Object.keys(projects[firstProj])[0] || "";
  }
  } catch (err) {
- projects = { "DefaultProject": { "Main.java": "public class Main {\n public static void main(String[] args) {\n System.out.println(\"Hello World\");\n }\n}" } };
+ projects = { "DefaultProject": { "Main.java": "public class Main {\n    public static void main(String[] args) {\n        System.out.println(\"Hello World\");\n    }\n}" } };
  activeProject = "DefaultProject";
  activeFile = "Main.java";
  }
@@ -2765,6 +3582,11 @@ function displayActiveFileInEditor() {
   const previewInfo = document.getElementById("explorer-image-info");
   const lessonPane = document.getElementById("lesson-preview-pane");
   const toggleLessonBtn = document.getElementById("toggle-lesson-edit-btn");
+  const replaceBtn = document.getElementById("replace-btn");
+
+  if (replaceBtn) {
+    replaceBtn.style.display = isTextEditorActive() ? "inline-block" : "none";
+  }
 
   const content = (projects[activeProject] && projects[activeProject][activeFile]) || "";
 
@@ -2785,6 +3607,13 @@ function displayActiveFileInEditor() {
     } else {
       if (lessonPane) lessonPane.style.display = "none";
       if (cmWrapper) cmWrapper.style.display = "";
+      if (activeFile.toLowerCase().endsWith(".py")) {
+        editor.setOption("mode", "python");
+      } else if (isLessonFileName(activeFile)) {
+        editor.setOption("mode", "markdown");
+      } else {
+        editor.setOption("mode", "text/plain");
+      }
       editor.setValue(content);
       editor.clearHistory();
       editor.refresh();
@@ -2836,14 +3665,17 @@ editor.on("change", (cm, change) => {
    }
  });
 
- function updateHeader() {
- document.getElementById("editor-header").textContent = `Editor — ${activeProject} / ${activeFile}`;
- if (activeFile.endsWith(".java")) {
- editor.setOption("mode", "text/x-java");
- } else {
- editor.setOption("mode", "text/plain");
- }
- }
+function updateHeader() {
+    document.getElementById("editor-header").textContent = `Editor — ${activeProject} / ${activeFile}`;
+    const lower = activeFile.toLowerCase();
+    if (lower.endsWith(".java")) {
+        editor.setOption("mode", "text/x-java");
+    } else if (isLessonFileName(activeFile)) {
+        editor.setOption("mode", "markdown");
+    } else {
+        editor.setOption("mode", "text/plain");
+    }
+}
 
  function switchFile(projectName, fileName) {
  if (projects[activeProject] && projects[activeProject][activeFile] !== undefined && isTextEditorActive()) {
@@ -2879,6 +3711,7 @@ if (isLessonFileName(fileName)) {
  updateStatusColor(statusEl, "ready");
  document.getElementById("output").textContent = "Java Environment Ready. Click ▶ Run Main to execute.";
  updateRunButtonState();
+ 
  }
 
  // --- AP CSA Transpiler & Runtime Helpers ---
@@ -4544,6 +5377,11 @@ async function saveSelfHTML() {
     embeddedScript.textContent = "\n" + JSON.stringify(projectsToSave, null, 2).replace(/<\/script/gi, "<\\/script") + "\n";
   }
 
+  const historyScript = docClone.querySelector("#ide-workspace-meta");
+  if (historyScript) {
+    historyScript.textContent = encodeHistoryBase64(activityHistory);
+  }
+
   const outputDiv = docClone.querySelector("#output");
   if (outputDiv) outputDiv.textContent = "Initializing Execution Engine...";
 
@@ -4756,6 +5594,198 @@ function switchOutputTab(tabName) {
   e.returnValue = "";
 });
 
+
+// --- Silent Activity History (Paste Detection + 2-Minute Snapshots) ---
+const HISTORY_SNAPSHOT_MS = 2 * 60 * 1000; // 2 minutes
+const MAX_SNAPSHOTS = 60;                  // Cap at 60 snapshots to keep file small
+let activityHistory = { pastes: [], snapshots: [] };
+let lastSnapshotCode = {};
+
+function encodeHistoryBase64(obj) {
+  try {
+    const json = JSON.stringify(obj);
+    return btoa(unescape(encodeURIComponent(json)));
+  } catch (e) {
+    return "";
+  }
+}
+
+function decodeHistoryBase64(b64) {
+  if (!b64 || !b64.trim()) return { pastes: [], snapshots: [] };
+  try {
+    const json = decodeURIComponent(escape(atob(b64.trim())));
+    const parsed = JSON.parse(json);
+    return {
+      pastes: Array.isArray(parsed.pastes) ? parsed.pastes : [],
+      snapshots: Array.isArray(parsed.snapshots) ? parsed.snapshots : []
+    };
+  } catch (e) {
+    return { pastes: [], snapshots: [] };
+  }
+}
+
+// Load saved history on startup
+(function loadEmbeddedHistory() {
+  const el = document.getElementById("ide-workspace-meta");
+  if (el) {
+    activityHistory = decodeHistoryBase64(el.textContent);
+  }
+})();
+
+// 1. Detect pastes & large single-action inserts
+editor.on("change", function(cm, change) {
+  if (!isTextEditorActive() || !activeFile.toLowerCase().endsWith(".java")) return;
+  if (change.origin === "setValue" || change.origin === "undo" || change.origin === "redo") return;
+
+  const insertedText = (change.text || []).join("\n");
+  const charCount = insertedText.length;
+  const lineCount = (change.text || []).length;
+
+  const isPaste = change.origin === "paste" || change.origin === "drag";
+  const isLargeInsert = charCount >= 40 || lineCount >= 3;
+
+  if (isPaste || isLargeInsert) {
+    activityHistory.pastes.push({
+      time: new Date().toISOString(),
+      project: activeProject,
+      file: activeFile,
+      origin: change.origin || "insert",
+      chars: charCount,
+      lines: lineCount,
+      text: insertedText
+    });
+  }
+});
+
+// 2. Take a snapshot every 2 minutes if the current .java file changed
+setInterval(function() {
+  if (!isTextEditorActive() || !activeFile.toLowerCase().endsWith(".java")) return;
+  const key = activeProject + "/" + activeFile;
+  const currentCode = editor.getValue();
+
+  if (lastSnapshotCode[key] === currentCode) return; // Skip if nothing changed
+  lastSnapshotCode[key] = currentCode;
+
+  activityHistory.snapshots.push({
+    time: new Date().toISOString(),
+    project: activeProject,
+    file: activeFile,
+    lines: currentCode.split("\n").length,
+    chars: currentCode.length,
+    code: currentCode
+  });
+
+  if (activityHistory.snapshots.length > MAX_SNAPSHOTS) {
+    activityHistory.snapshots.shift();
+  }
+}, HISTORY_SNAPSHOT_MS);
+
+// 3. Hidden modal UI controls
+function formatHistoryTime(iso) {
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? iso : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+function openHistoryModal() {
+  renderHistoryModal();
+  const modal = document.getElementById("history-modal");
+  if (modal) modal.style.display = "flex";
+}
+
+function closeHistoryModal() {
+  const modal = document.getElementById("history-modal");
+  if (modal) modal.style.display = "none";
+}
+
+function switchHistoryTab(tab) {
+  document.getElementById("tab-btn-pastes").classList.toggle("active", tab === "pastes");
+  document.getElementById("tab-btn-snapshots").classList.toggle("active", tab === "snapshots");
+  document.getElementById("history-tab-pastes").classList.toggle("active", tab === "pastes");
+  document.getElementById("history-tab-snapshots").classList.toggle("active", tab === "snapshots");
+}
+
+function clearActivityHistory() {
+  if (!confirm("Clear all recorded paste and snapshot history?")) return;
+  activityHistory = { pastes: [], snapshots: [] };
+  lastSnapshotCode = {};
+  renderHistoryModal();
+  setUnsavedChanges(true);
+}
+
+function renderHistoryModal() {
+  document.getElementById("paste-count").textContent = activityHistory.pastes.length;
+  document.getElementById("snapshot-count").textContent = activityHistory.snapshots.length;
+
+  // Render Pastes Tab
+  const pastesDiv = document.getElementById("history-tab-pastes");
+  pastesDiv.innerHTML = "";
+  if (activityHistory.pastes.length === 0) {
+    pastesDiv.innerHTML = '<div style="opacity:0.75; padding:12px;">No paste or large-insert events recorded.</div>';
+  } else {
+    activityHistory.pastes.slice().reverse().forEach((p) => {
+      const isLarge = p.lines >= 3 || p.chars >= 60;
+      const card = document.createElement("div");
+      card.className = "paste-entry" + (isLarge ? " flagged" : "");
+      card.innerHTML =
+        '<div class="paste-meta">' +
+          '<span><strong>' + escapeHtml(p.project + " / " + p.file) + '</strong> — ' + formatHistoryTime(p.time) + ' (' + escapeHtml(p.origin) + ')</span>' +
+          '<span class="paste-badge' + (isLarge ? ' large' : '') + '">' + p.lines + ' line' + (p.lines === 1 ? '' : 's') + ' • ' + p.chars + ' chars</span>' +
+        '</div>' +
+        '<pre>' + escapeHtml(p.text) + '</pre>';
+      pastesDiv.appendChild(card);
+    });
+  }
+
+  // Render Snapshots Tab
+  const listDiv = document.getElementById("snapshot-list");
+  const codeView = document.getElementById("snapshot-code-view");
+  listDiv.innerHTML = "";
+  if (activityHistory.snapshots.length === 0) {
+    listDiv.innerHTML = '<div style="opacity:0.75; padding:8px;">No 2-minute snapshots recorded yet.</div>';
+    codeView.textContent = "Snapshots are captured every 2 minutes when a .java file is edited.";
+  } else {
+    activityHistory.snapshots.forEach((s, idx) => {
+      const prev = idx > 0 && activityHistory.snapshots[idx - 1].file === s.file
+        ? activityHistory.snapshots[idx - 1]
+        : null;
+      const delta = prev ? s.lines - prev.lines : 0;
+      const deltaStr = prev ? (delta >= 0 ? " (+" + delta + " lines)" : " (" + delta + " lines)") : "";
+
+      const item = document.createElement("div");
+      item.className = "snapshot-item";
+      item.innerHTML =
+        '<div><strong>' + formatHistoryTime(s.time) + '</strong></div>' +
+        '<div style="opacity:0.8;">' + escapeHtml(s.file) + ' — ' + s.lines + ' lines' + deltaStr + '</div>';
+      item.onclick = () => {
+        listDiv.querySelectorAll(".snapshot-item").forEach((el) => el.classList.remove("active"));
+        item.classList.add("active");
+        codeView.textContent = s.code;
+      };
+      listDiv.appendChild(item);
+    });
+    // Auto-select the most recent snapshot
+    listDiv.lastChild.click();
+  }
+}
+
+// 4. Hidden shortcut: Ctrl+Shift+Alt+H (or Cmd+Shift+Option+H on Mac)
+// Shortcut to adjust timer:Ctrl+Shift+Alt+T
+document.addEventListener("keydown", function(e) {
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.altKey && e.key.toLowerCase() === "h") {
+    e.preventDefault();
+    const modal = document.getElementById("history-modal");
+    if (modal && modal.style.display === "flex") closeHistoryModal();
+    else openHistoryModal();
+  } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.altKey && e.key.toLowerCase() === "t") {
+    e.preventDefault();
+    promptSaveReminderTime();
+  } else if (e.key === "Escape") {
+    const modal = document.getElementById("history-modal");
+    if (modal && modal.style.display === "flex") closeHistoryModal();
+  }
+});
+
+
  initEngine();
  </script>
 
@@ -4763,4 +5793,61 @@ function switchOutputTab(tabName) {
 
 
 
-</body></html>
+
+      <script>
+        (function() {
+          // The root element's background fills the whole page. As in CSS,
+          // the body's background is used when the root element has none.
+          function getPageBackgroundColor() {
+            var docStyle = window.getComputedStyle(document.documentElement);
+            var color = docStyle.backgroundColor;
+            if ((color === 'rgba(0, 0, 0, 0)' || color === 'transparent') &&
+                docStyle.backgroundImage === 'none' && document.body) {
+              color = window.getComputedStyle(document.body).backgroundColor;
+            }
+            return color || '';
+          }
+
+          var lastReportedColor = '';
+          function reportBackgroundColor() {
+            try {
+              var color = getPageBackgroundColor();
+              if (color === lastReportedColor) return;
+              lastReportedColor = color;
+              window.parent.postMessage({
+                type: 'ATARI_CODE_EMBED_BACKGROUND_COLOR',
+                backgroundColor: color
+              }, '*');
+            } catch (e) {}
+          }
+
+          // The page background usually changes through an attribute on html
+          // or body (for example a theme class), a style sheet in head, or the
+          // system color scheme.
+          if (typeof MutationObserver !== 'undefined') {
+            var observer = new MutationObserver(reportBackgroundColor);
+            observer.observe(document.documentElement, {attributes: true});
+            if (document.body) {
+              observer.observe(document.body, {attributes: true});
+            }
+            if (document.head) {
+              observer.observe(document.head, {
+                attributes: true,
+                childList: true,
+                subtree: true,
+                characterData: true
+              });
+            }
+          }
+          var colorSchemeQuery =
+              window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+          if (colorSchemeQuery && colorSchemeQuery.addEventListener) {
+            colorSchemeQuery.addEventListener('change', reportBackgroundColor);
+          }
+          window.addEventListener('load', reportBackgroundColor);
+          window.addEventListener('transitionend', reportBackgroundColor);
+          window.addEventListener('animationend', reportBackgroundColor);
+          reportBackgroundColor();
+        })();
+      </script>
+    </body></html>
